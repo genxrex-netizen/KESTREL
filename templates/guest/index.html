@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GoBox Portal</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0d1117;color:#e6edf3;font-family:monospace;font-size:14px;display:flex;align-items:center;justify-content:center;min-height:100vh}
+.panel{background:#161b22;border:1px solid #30363d;border-radius:6px;padding:24px;max-width:360px;width:100%}
+h1{font-size:16px;color:#58a6ff;margin-bottom:12px}
+p{color:#8b949e;font-size:12px;margin-bottom:16px}
+label{color:#8b949e;font-size:12px}
+input{width:100%;background:#0d1117;border:1px solid #30363d;color:#e6edf3;padding:6px 8px;border-radius:4px;font-family:monospace;font-size:13px;margin-top:4px}
+button{background:#238636;border:none;color:#fff;padding:6px 14px;border-radius:4px;cursor:pointer;font-family:monospace;margin-top:12px;width:100%}
+button:hover{background:#2ea043}
+</style>
+</head>
+<body>
+<div class="panel">
+  <h1>GoBox Guest Portal</h1>
+  <p>Walled-garden content (public-domain / CC / self-produced) lands here in a later phase. Have an access code? Enter it to unlock the Trusted tier.</p>
+  <form action="/t/login" method="post">
+    <label>Access code</label>
+    <input name="code" placeholder="access code" autocomplete="off">
+    <button type="submit">Enter</button>
+  </form>
+</div>
+</body>
+</html>

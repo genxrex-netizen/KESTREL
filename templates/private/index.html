@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KO4KKS Hub</title>
+<script src="/static/socket.io.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0d1117;color:#e6edf3;font-family:monospace;font-size:14px}
+header{background:#161b22;border-bottom:1px solid #30363d;padding:10px 16px;display:flex;align-items:center;gap:16px}
+header h1{font-size:16px;color:#58a6ff}
+nav button{background:none;border:none;color:#8b949e;cursor:pointer;padding:6px 12px;font-family:monospace;font-size:13px;border-bottom:2px solid transparent}
+nav button.active{color:#e6edf3;border-color:#58a6ff}
+.tab{display:none;padding:16px}
+.tab.active{display:block}
+.panel{background:#161b22;border:1px solid #30363d;border-radius:6px;padding:12px;margin-bottom:12px}
+#aprs-feed{height:360px;overflow-y:auto;font-size:12px;line-height:1.6}
+.pkt{border-bottom:1px solid #21262d;padding:3px 0}
+.pkt .ts{color:#8b949e;margin-right:8px}
+.pkt .call{color:#58a6ff}
+.pkt .data{color:#adbac7}
+input,textarea{width:100%;background:#0d1117;border:1px solid #30363d;color:#e6edf3;padding:6px 8px;border-radius:4px;font-family:monospace;font-size:13px;margin-top:4px}
+label{color:#8b949e;font-size:12px}
+button.btn{background:#238636;border:none;color:#fff;padding:6px 14px;border-radius:4px;cursor:pointer;font-family:monospace;margin-top:8px}
+button.btn:hover{background:#2ea043}
+#llm-out,#cs-out{background:#0d1117;border:1px solid #30363d;border-radius:4px;padding:8px;min-height:80px;white-space:pre-wrap;margin-top:8px;font-size:12px;color:#adbac7}
+.row{display:flex;gap:8px}
+.row>*{flex:1}
+#status-table{width:100%;border-collapse:collapse}
+#status-table td,#status-table th{padding:6px 10px;border-bottom:1px solid #21262d;text-align:left}
+#status-table th{color:#8b949e;font-weight:normal}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+.dot.ok{background:#3fb950}.dot.err{background:#f85149}
+</style>
+</head>
+<body>
+<header>
+  <h1>KO4KKS Hub</h1>
+  <nav>
+    <button class="active" onclick="tab('aprs',this)">APRS</button>
+    <button onclick="tab('llm',this)">LLM</button>
+    <button onclick="tab('callsign',this)">Callsign</button>
+    <button onclick="tab('mesh',this)">Mesh</button>
+    <button onclick="tab('status',this)">Status</button>
+  </nav>
+  <span id="agw-status" style="margin-left:auto;font-size:12px;color:#8b949e">● disconnected</span>
+</header>
+
+<!-- APRS tab -->
+<div id="tab-aprs" class="tab active">
+  <div class="panel">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <span style="color:#8b949e;font-size:12px">Live packets</span>
+      <button class="btn" style="background:#21262d;font-size:11px;padding:3px 8px" onclick="document.getElementById('aprs-feed').innerHTML=''">Clear</button>
+    </div>
+    <div id="aprs-feed"></div>
+  </div>
+  <div class="panel">
+    <div style="color:#8b949e;font-size:12px;margin-bottom:8px">Send APRS message</div>
+    <div class="row">
+      <div><label>To callsign</label><input id="aprs-to" placeholder="KO4KKS-9"></div>
+      <div><label>Message</label><input id="aprs-msg" placeholder="Hello from GoBox"></div>
+    </div>
+    <button class="btn" onclick="sendAprs()">Transmit</button>
+    <span id="aprs-result" style="margin-left:12px;font-size:12px;color:#8b949e"></span>
+  </div>
+</div>
+
+<!-- LLM tab -->
+<div id="tab-llm" class="tab">
+  <div class="panel">
+    <label>Prompt</label>
+    <textarea id="llm-prompt" rows="4" placeholder="Ask anything…"></textarea>
+    <button class="btn" onclick="askLlm()">Ask</button>
+    <span id="llm-status" style="margin-left:12px;font-size:12px;color:#8b949e"></span>
+    <div id="llm-out"></div>
+  </div>
+</div>
+
+<!-- Callsign tab -->
+<div id="tab-callsign" class="tab">
+  <div class="panel">
+    <label>Callsign</label>
+    <div class="row" style="align-items:flex-end">
+      <input id="cs-input" placeholder="KO4KKS" style="flex:1">
+      <button class="btn" onclick="lookupCall()" style="flex:0;white-space:nowrap;margin-top:0">Lookup</button>
+    </div>
+    <div id="cs-out"></div>
+  </div>
+</div>
+
+<!-- Mesh tab -->
+<div id="tab-mesh" class="tab">
+  <div class="panel">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <span style="color:#8b949e;font-size:12px">Received messages</span>
+      <button class="btn" style="background:#21262d;font-size:11px;padding:3px 8px" onclick="document.getElementById('mesh-feed').innerHTML=''">Clear</button>
+    </div>
+    <div id="mesh-feed" style="height:240px;overflow-y:auto;font-size:12px;line-height:1.6"></div>
+  </div>
+  <div class="panel">
+    <div style="color:#8b949e;font-size:12px;margin-bottom:8px">Send message</div>
+    <div class="row">
+      <div><label>To (node ID or blank for broadcast)</label><input id="mesh-to" placeholder="!3a574a09 or leave blank"></div>
+      <div><label>Message</label><input id="mesh-msg" placeholder="Hello mesh"></div>
+    </div>
+    <button class="btn" onclick="sendMesh()">Send</button>
+    <span id="mesh-result" style="margin-left:12px;font-size:12px;color:#8b949e"></span>
+  </div>
+  <div class="panel">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <span style="color:#8b949e;font-size:12px">Nodes</span>
+      <button class="btn" style="background:#21262d;font-size:11px;padding:3px 8px" onclick="loadNodes()">Refresh</button>
+    </div>
+    <div id="mesh-nodes" style="font-size:12px"></div>
+  </div>
+</div>
+
+<!-- Status tab -->
+<div id="tab-status" class="tab">
+  <div class="panel">
+    <table id="status-table">
+      <tr><th>Service</th><th>Port</th><th>State</th></tr>
+      <tr><td>direwolf</td><td>8010 / 8001</td><td id="s-direwolf">…</td></tr>
+      <tr><td>aprs-ack</td><td>—</td><td id="s-aprsack">…</td></tr>
+      <tr><td>hailo-ollama</td><td>8000</td><td id="s-ollama">…</td></tr>
+      <tr><td>openwebui</td><td>8080</td><td id="s-openwebui">…</td></tr>
+      <tr><td>kiwix</td><td>8888</td><td id="s-kiwix">…</td></tr>
+      <tr><td>calibre</td><td>8083</td><td id="s-calibre">…</td></tr>
+      <tr><td>jellyfin</td><td>8096</td><td id="s-jellyfin">…</td></tr>
+      <tr><td>nginx</td><td>80 / 443</td><td id="s-nginx">…</td></tr>
+    </table>
+    <button class="btn" style="margin-top:12px" onclick="checkStatus()">Refresh</button>
+  </div>
+</div>
+
+<script src="/static/hub.js"></script>
+</body>
+</html>
