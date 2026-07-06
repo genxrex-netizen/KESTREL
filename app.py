@@ -10,6 +10,7 @@ from blueprints.private import private_bp, agw_monitor, mesh_connect
 from blueprints.trusted import trusted_bp
 from blueprints.guest import guest_bp
 from blueprints.admin import admin_bp
+from blueprints.common import common_bp
 
 
 def create_app():
@@ -21,6 +22,7 @@ def create_app():
     app.register_blueprint(trusted_bp, url_prefix="/t")
     app.register_blueprint(guest_bp, url_prefix="/g")
     app.register_blueprint(admin_bp, url_prefix="/admin")
+    app.register_blueprint(common_bp)
     return app
 
 

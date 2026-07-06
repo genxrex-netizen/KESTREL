@@ -1,8 +1,9 @@
 import struct, socket, threading, time
 import re, subprocess, logging
 import requests
-from flask import Blueprint, request, jsonify, render_template
+from flask import Blueprint, request, jsonify, render_template, Response
 
+import fieldday as fd
 from extensions import socketio
 from config import MYCALL, KISS_HOST, KISS_PORT, LLM_URL, LLM_MODEL, MESH_PORT
 
@@ -225,3 +226,46 @@ for svc in ('direwolf','aprs-ack','hailo-ollama','openwebui','kiwix','calibre','
         def route():
             return jsonify(active=svc_active(s))
     make_route(svc)
+
+# ── Field Day (Phase 2a) ────────────────────────────────────────────────────
+
+@private_bp.route('/fd/settings', methods=['GET', 'POST'])
+def fd_settings():
+    if request.method == 'POST':
+        d = request.json or {}
+        fd.set_settings(d.get('station_call', ''), d.get('station_class', ''), d.get('station_section', ''))
+    return jsonify(fd.get_settings())
+
+@private_bp.route('/fd/qso', methods=['GET', 'POST'])
+def fd_qso():
+    if request.method == 'POST':
+        d = request.json or {}
+        callsign = d.get('callsign', '').strip()
+        band = d.get('band', '').strip()
+        mode = d.get('mode', '').strip()
+        if not callsign or not band or not mode:
+            return jsonify(error='Missing callsign, band, or mode'), 400
+        row = fd.log_qso(callsign, band, mode, d.get('their_class', ''), d.get('their_section', ''), 'private')
+        socketio.emit('fd_qso', row)
+        return jsonify(row)
+    return jsonify(qsos=fd.list_qsos())
+
+@private_bp.route('/fd/qso/<int:qso_id>', methods=['DELETE'])
+def fd_qso_delete(qso_id):
+    fd.delete_qso(qso_id)
+    socketio.emit('fd_qso_deleted', {'id': qso_id})
+    return jsonify(ok=True)
+
+@private_bp.route('/fd/summary')
+def fd_summary():
+    return jsonify(fd.summary())
+
+@private_bp.route('/fd/export/adif')
+def fd_export_adif():
+    return Response(fd.export_adif(), mimetype='text/plain',
+                     headers={'Content-Disposition': 'attachment; filename=fieldday.adi'})
+
+@private_bp.route('/fd/export/cabrillo')
+def fd_export_cabrillo():
+    return Response(fd.export_cabrillo(), mimetype='text/plain',
+                     headers={'Content-Disposition': 'attachment; filename=fieldday.log'})

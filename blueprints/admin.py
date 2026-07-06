@@ -3,10 +3,12 @@ import secrets
 from flask import Blueprint, request
 
 from auth import require_tier
-from models import db, now, now_plus
-from extensions import app_state
+from models import db, now, now_plus, set_state
+from extensions import app_state, socketio
 
 admin_bp = Blueprint('admin', __name__)
+
+ACTIVITY_MODES = ('none', 'fieldday', 'emcomm', 'space')
 
 
 @admin_bp.route('/codes/issue', methods=['POST'])
@@ -32,3 +34,15 @@ def revoke_code(code):
 def emcon_toggle():
     app_state["byod_enabled"] = not app_state["byod_enabled"]
     return {"byod_enabled": app_state["byod_enabled"]}
+
+
+@admin_bp.route('/activity/mode', methods=['POST'])
+@require_tier('private')
+def set_activity_mode():
+    d = request.get_json(silent=True) or request.form
+    mode = (d.get('mode') or 'none').strip()
+    if mode not in ACTIVITY_MODES:
+        return {"error": "invalid mode"}, 400
+    set_state('mode', mode)
+    socketio.emit('activity_mode', {'mode': mode})
+    return {"mode": mode}

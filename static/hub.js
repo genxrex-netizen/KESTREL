@@ -20,6 +20,9 @@ try {
     feed.prepend(el);
     if (feed.children.length > 200) feed.lastChild.remove();
   });
+  sock.on('fd_qso', () => { if(currentMode==='fieldday') refreshFieldDay(); });
+  sock.on('fd_qso_deleted', () => { if(currentMode==='fieldday') refreshFieldDay(); });
+  sock.on('activity_mode', j => { applyMode(j.mode); });
 } catch(e) { console.warn('Socket.IO init failed:', e); }
 
 function tab(name, btn){
@@ -29,6 +32,7 @@ function tab(name, btn){
   btn.classList.add('active');
   if(name==='status') checkStatus();
   if(name==='mesh') loadNodes();
+  if(name==='activity'){ loadMode(); loadFdSettings(); }
 }
 
 async function sendMesh(){
@@ -122,4 +126,86 @@ async function checkStatus(){
   }
 }
 
+let currentMode = 'none';
+
+function applyMode(mode){
+  currentMode = mode;
+  document.querySelectorAll('.mode-btn').forEach(b=>b.classList.toggle('active', b.dataset.mode===mode));
+  const fdPanel = document.getElementById('fd-panel');
+  if(fdPanel){
+    fdPanel.style.display = mode==='fieldday' ? 'block' : 'none';
+    if(mode==='fieldday') refreshFieldDay();
+  }
+}
+
+async function loadMode(){
+  const r = await fetch('/activity/mode');
+  const j = await r.json();
+  applyMode(j.mode);
+}
+
+async function setMode(mode){
+  await fetch('/admin/activity/mode',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode})});
+  applyMode(mode);
+}
+
+async function loadFdSettings(){
+  const r = await fetch('/fd/settings');
+  const j = await r.json();
+  document.getElementById('fd-station-call').value = j.station_call || '';
+  document.getElementById('fd-station-class').value = j.station_class || '';
+  document.getElementById('fd-station-section').value = j.station_section || '';
+}
+
+async function saveFdSettings(){
+  const station_call = document.getElementById('fd-station-call').value;
+  const station_class = document.getElementById('fd-station-class').value;
+  const station_section = document.getElementById('fd-station-section').value;
+  await fetch('/fd/settings',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({station_call,station_class,station_section})});
+}
+
+async function logFdQso(){
+  const callsign = document.getElementById('fd-qso-call').value.trim();
+  const band = document.getElementById('fd-qso-band').value;
+  const mode = document.getElementById('fd-qso-mode').value;
+  const their_class = document.getElementById('fd-qso-class').value.trim();
+  const their_section = document.getElementById('fd-qso-section').value.trim();
+  const res = document.getElementById('fd-qso-result');
+  if(!callsign){res.textContent='Enter a callsign';return;}
+  const r = await fetch('/fd/qso',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({callsign,band,mode,their_class,their_section})});
+  const j = await r.json();
+  if(j.error){res.textContent=j.error;return;}
+  res.textContent = j.is_dupe ? 'Logged (DUPE, 0 pts)' : `Logged ✓ (+${j.points} pts)`;
+  document.getElementById('fd-qso-call').value='';
+  document.getElementById('fd-qso-class').value='';
+  document.getElementById('fd-qso-section').value='';
+  refreshFieldDay();
+}
+
+async function deleteFdQso(id){
+  await fetch('/fd/qso/'+id,{method:'DELETE'});
+  refreshFieldDay();
+}
+
+function renderFdTable(qsos){
+  const table = document.getElementById('fd-table');
+  table.innerHTML = '<tr><th>Time</th><th>Call</th><th>Band</th><th>Mode</th><th>Class</th><th>Sect</th><th>Pts</th><th></th></tr>' +
+    qsos.map(q => `<tr class="${q.is_dupe?'dupe':''}">
+      <td>${q.ts.split('T')[1].split('.')[0]}</td><td>${escHtml(q.callsign)}</td><td>${q.band}</td><td>${q.mode}</td>
+      <td>${escHtml(q.their_class||'')}</td><td>${escHtml(q.their_section||'')}</td><td>${q.points}</td>
+      <td><button class="btn" style="background:#21262d;font-size:11px;padding:2px 6px;margin:0" onclick="deleteFdQso(${q.id})">x</button></td>
+    </tr>`).join('');
+}
+
+async function refreshFieldDay(){
+  const r = await fetch('/fd/qso');
+  const j = await r.json();
+  renderFdTable(j.qsos);
+  const s = await (await fetch('/fd/summary')).json();
+  document.getElementById('fd-summary-line').textContent = `${s.total_qsos} QSOs (${s.dupes} dupes) · ${s.total_points} points`;
+}
+
 checkStatus();
+loadMode();

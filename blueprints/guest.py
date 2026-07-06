@@ -1,5 +1,6 @@
-from flask import Blueprint, render_template, abort
+from flask import Blueprint, render_template, abort, jsonify
 
+import fieldday as fd
 from extensions import app_state
 
 guest_bp = Blueprint('guest', __name__)
@@ -23,3 +24,14 @@ def check_emcon():
 @guest_bp.route('/')
 def home():
     return render_template('guest/index.html')
+
+
+# ── Field Day scoreboard (Phase 2a) ─────────────────────────────────────────
+
+@guest_bp.route('/fd')
+def fd_scoreboard():
+    return render_template('guest/fieldday.html')
+
+@guest_bp.route('/fd/summary')
+def fd_scoreboard_summary():
+    return jsonify(fd.summary())

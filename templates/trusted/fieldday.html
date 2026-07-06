@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GOTA Station Log</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0d1117;color:#e6edf3;font-family:monospace;font-size:14px;padding:16px}
+h1{font-size:16px;color:#58a6ff;margin-bottom:12px}
+.panel{background:#161b22;border:1px solid #30363d;border-radius:6px;padding:16px;margin-bottom:12px}
+label{color:#8b949e;font-size:12px}
+input,select{width:100%;background:#0d1117;border:1px solid #30363d;color:#e6edf3;padding:6px 8px;border-radius:4px;font-family:monospace;font-size:13px;margin-top:4px}
+.row{display:flex;gap:8px}
+.row>*{flex:1}
+button{background:#238636;border:none;color:#fff;padding:6px 14px;border-radius:4px;cursor:pointer;font-family:monospace;margin-top:8px}
+table{width:100%;border-collapse:collapse;font-size:12px;margin-top:12px}
+td,th{padding:6px 10px;border-bottom:1px solid #21262d;text-align:left}
+th{color:#8b949e;font-weight:normal}
+</style>
+</head>
+<body>
+<h1>GOTA Station — Field Day Logging</h1>
+<div class="panel">
+  <div class="row">
+    <div><label>Callsign</label><input id="q-call" placeholder="W1AW"></div>
+    <div><label>Band</label>
+      <select id="q-band">
+        <option>160M</option><option>80M</option><option>40M</option><option selected>20M</option>
+        <option>17M</option><option>15M</option><option>12M</option><option>10M</option>
+        <option>6M</option><option>2M</option><option>1.25M</option><option>70CM</option>
+      </select>
+    </div>
+    <div><label>Mode</label>
+      <select id="q-mode"><option>SSB</option><option>FM</option><option>CW</option><option>FT8</option><option>PSK31</option><option>RTTY</option></select>
+    </div>
+  </div>
+  <div class="row">
+    <div><label>Their class</label><input id="q-class" placeholder="3A"></div>
+    <div><label>Their section</label><input id="q-section" placeholder="NFL"></div>
+  </div>
+  <button onclick="logQso()">Log contact</button>
+  <span id="q-result" style="margin-left:12px;font-size:12px;color:#8b949e"></span>
+</div>
+<div class="panel">
+  <div id="q-summary" style="color:#8b949e;font-size:12px;margin-bottom:8px">0 QSOs · 0 points</div>
+  <table id="q-table"><tr><th>Time</th><th>Call</th><th>Band</th><th>Mode</th><th>Pts</th></tr></table>
+</div>
+<script>
+function esc(s){return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+async function logQso(){
+  const callsign=document.getElementById('q-call').value.trim();
+  const band=document.getElementById('q-band').value;
+  const mode=document.getElementById('q-mode').value;
+  const their_class=document.getElementById('q-class').value.trim();
+  const their_section=document.getElementById('q-section').value.trim();
+  const res=document.getElementById('q-result');
+  if(!callsign){res.textContent='Enter a callsign';return;}
+  const r=await fetch('/t/fd/qso',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({callsign,band,mode,their_class,their_section})});
+  const j=await r.json();
+  if(j.error){res.textContent=j.error;return;}
+  res.textContent = j.is_dupe ? 'Logged (DUPE, 0 pts)' : `Logged ✓ (+${j.points} pts)`;
+  document.getElementById('q-call').value='';
+  refresh();
+}
+async function refresh(){
+  const r=await fetch('/t/fd/summary');
+  const j=await r.json();
+  document.getElementById('q-summary').textContent = `${j.total_qsos} QSOs (${j.dupes} dupes) · ${j.total_points} points`;
+  document.getElementById('q-table').innerHTML = '<tr><th>Time</th><th>Call</th><th>Band</th><th>Mode</th><th>Pts</th></tr>' +
+    j.recent.map(q=>`<tr><td>${q.ts.split('T')[1].split('.')[0]}</td><td>${esc(q.callsign)}</td><td>${q.band}</td><td>${q.mode}</td><td>${q.points}</td></tr>`).join('');
+}
+refresh();
+setInterval(refresh, 15000);
+</script>
+</body>
+</html>

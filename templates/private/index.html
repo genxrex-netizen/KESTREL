@@ -32,6 +32,11 @@ button.btn:hover{background:#2ea043}
 #status-table th{color:#8b949e;font-weight:normal}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
 .dot.ok{background:#3fb950}.dot.err{background:#f85149}
+#fd-table{width:100%;border-collapse:collapse;font-size:12px}
+#fd-table td,#fd-table th{padding:6px 10px;border-bottom:1px solid #21262d;text-align:left}
+#fd-table th{color:#8b949e;font-weight:normal}
+#fd-table tr.dupe{opacity:.5;text-decoration:line-through}
+.mode-btn.active{background:#1f6feb;color:#fff}
 </style>
 </head>
 <body>
@@ -43,6 +48,7 @@ button.btn:hover{background:#2ea043}
     <button onclick="tab('callsign',this)">Callsign</button>
     <button onclick="tab('mesh',this)">Mesh</button>
     <button onclick="tab('status',this)">Status</button>
+    <button onclick="tab('activity',this)">Activity</button>
   </nav>
   <span id="agw-status" style="margin-left:auto;font-size:12px;color:#8b949e">● disconnected</span>
 </header>
@@ -132,6 +138,67 @@ button.btn:hover{background:#2ea043}
       <tr><td>nginx</td><td>80 / 443</td><td id="s-nginx">…</td></tr>
     </table>
     <button class="btn" style="margin-top:12px" onclick="checkStatus()">Refresh</button>
+  </div>
+</div>
+
+<!-- Activity tab -->
+<div id="tab-activity" class="tab">
+  <div class="panel">
+    <div style="color:#8b949e;font-size:12px;margin-bottom:8px">Activity mode</div>
+    <div class="row">
+      <button class="btn mode-btn" style="background:#21262d" data-mode="none" onclick="setMode('none')">None</button>
+      <button class="btn mode-btn" style="background:#21262d" data-mode="fieldday" onclick="setMode('fieldday')">Field Day</button>
+      <button class="btn mode-btn" style="background:#21262d" data-mode="emcomm" onclick="setMode('emcomm')">EMCOMM Log</button>
+      <button class="btn mode-btn" style="background:#21262d" data-mode="space" onclick="setMode('space')">Space Comms</button>
+    </div>
+  </div>
+
+  <div id="fd-panel" style="display:none">
+    <div class="panel">
+      <div style="color:#8b949e;font-size:12px;margin-bottom:8px">Station settings</div>
+      <div class="row">
+        <div><label>Callsign</label><input id="fd-station-call" placeholder="KO4KKS"></div>
+        <div><label>Class</label><input id="fd-station-class" placeholder="1B"></div>
+        <div><label>Section</label><input id="fd-station-section" placeholder="WCF"></div>
+      </div>
+      <button class="btn" onclick="saveFdSettings()">Save</button>
+    </div>
+
+    <div class="panel">
+      <div style="color:#8b949e;font-size:12px;margin-bottom:8px">Log QSO</div>
+      <div class="row">
+        <div><label>Callsign</label><input id="fd-qso-call" placeholder="W1AW"></div>
+        <div><label>Band</label>
+          <select id="fd-qso-band">
+            <option>160M</option><option>80M</option><option>40M</option><option selected>20M</option>
+            <option>17M</option><option>15M</option><option>12M</option><option>10M</option>
+            <option>6M</option><option>2M</option><option>1.25M</option><option>70CM</option>
+          </select>
+        </div>
+        <div><label>Mode</label>
+          <select id="fd-qso-mode">
+            <option>SSB</option><option>FM</option><option>CW</option><option>FT8</option><option>PSK31</option><option>RTTY</option>
+          </select>
+        </div>
+      </div>
+      <div class="row">
+        <div><label>Their class</label><input id="fd-qso-class" placeholder="3A"></div>
+        <div><label>Their section</label><input id="fd-qso-section" placeholder="NFL"></div>
+      </div>
+      <button class="btn" onclick="logFdQso()">Log contact</button>
+      <span id="fd-qso-result" style="margin-left:12px;font-size:12px;color:#8b949e"></span>
+    </div>
+
+    <div class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <span style="color:#8b949e;font-size:12px" id="fd-summary-line">0 QSOs · 0 points</span>
+        <span>
+          <a class="btn" style="text-decoration:none;display:inline-block;background:#21262d;font-size:11px;padding:3px 8px" href="/fd/export/adif">ADIF</a>
+          <a class="btn" style="text-decoration:none;display:inline-block;background:#21262d;font-size:11px;padding:3px 8px" href="/fd/export/cabrillo">Cabrillo</a>
+        </span>
+      </div>
+      <table id="fd-table"><tr><th>Time</th><th>Call</th><th>Band</th><th>Mode</th><th>Class</th><th>Sect</th><th>Pts</th><th></th></tr></table>
+    </div>
   </div>
 </div>
 
