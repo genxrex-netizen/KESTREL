@@ -1,0 +1,10 @@
+[Unit]
+Description=Nightly run of the Phase 0 AI Summary Pipeline
+
+[Timer]
+OnCalendar=*-*-* 02:00:00
+Persistent=true
+RandomizedDelaySec=600
+
+[Install]
+WantedBy=timers.target

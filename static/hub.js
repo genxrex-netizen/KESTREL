@@ -1,0 +1,125 @@
+function escHtml(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+let sock = null;
+try {
+  sock = io();
+  sock.on('connect',    () => { document.getElementById('agw-status').textContent = '● connected'; document.getElementById('agw-status').style.color='#3fb950'; });
+  sock.on('disconnect', () => { document.getElementById('agw-status').textContent = '● disconnected'; document.getElementById('agw-status').style.color='#f85149'; });
+  sock.on('mesh', pkt => {
+    const feed = document.getElementById('mesh-feed');
+    const el = document.createElement('div');
+    el.className = 'pkt';
+    el.innerHTML = `<span class="ts">${pkt.ts}</span><span class="call">${pkt.from}&rarr;${pkt.to}</span> <span class="data">${escHtml(pkt.msg)}</span>${pkt.snr ? ` <span style="color:#8b949e">[SNR ${pkt.snr}]</span>` : ''}`;
+    feed.prepend(el);
+  });
+  sock.on('aprs', pkt => {
+    const feed = document.getElementById('aprs-feed');
+    const el = document.createElement('div');
+    el.className = 'pkt';
+    el.innerHTML = `<span class="ts">${pkt.ts}</span><span class="call">${pkt.from}&rarr;${pkt.to}</span> <span class="data">${escHtml(pkt.data)}</span>`;
+    feed.prepend(el);
+    if (feed.children.length > 200) feed.lastChild.remove();
+  });
+} catch(e) { console.warn('Socket.IO init failed:', e); }
+
+function tab(name, btn){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  btn.classList.add('active');
+  if(name==='status') checkStatus();
+  if(name==='mesh') loadNodes();
+}
+
+async function sendMesh(){
+  const to  = document.getElementById('mesh-to').value.trim();
+  const msg = document.getElementById('mesh-msg').value.trim();
+  const res = document.getElementById('mesh-result');
+  if(!msg){res.textContent='Enter a message';return;}
+  res.textContent='Sending…';
+  const r = await fetch('/mesh/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({to,msg})});
+  const j = await r.json();
+  res.textContent = j.ok ? 'Sent ✓' : (j.error||'Error');
+  if(j.ok) document.getElementById('mesh-msg').value='';
+}
+
+async function loadNodes(){
+  const r = await fetch('/mesh/nodes');
+  const j = await r.json();
+  const el = document.getElementById('mesh-nodes');
+  if(!j.nodes.length){el.textContent='No nodes';return;}
+  el.innerHTML = j.nodes.map(n =>
+    `<div class="pkt"><span class="call">${escHtml(n.name)} (${n.short})</span> <span style="color:#8b949e">${n.id}</span>` +
+    (n.snr ? ` SNR:${n.snr}` : '') + (n.bat ? ` Bat:${n.bat}%` : '') +
+    (n.lat ? ` ${n.lat.toFixed(4)},${n.lon.toFixed(4)}` : '') + `</div>`
+  ).join('');
+}
+
+async function sendAprs(){
+  const to  = document.getElementById('aprs-to').value.trim();
+  const msg = document.getElementById('aprs-msg').value.trim();
+  const res = document.getElementById('aprs-result');
+  if(!to||!msg){res.textContent='Fill in both fields';return;}
+  res.textContent='Sending…';
+  const r = await fetch('/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({to,msg})});
+  const j = await r.json();
+  res.textContent = j.ok ? 'Sent ✓' : (j.error||'Error');
+  if(j.ok) document.getElementById('aprs-msg').value='';
+}
+
+async function askLlm(){
+  const prompt = document.getElementById('llm-prompt').value.trim();
+  const out    = document.getElementById('llm-out');
+  const status = document.getElementById('llm-status');
+  if(!prompt) return;
+  status.textContent='Thinking…'; out.textContent='';
+  const r = await fetch('/llm',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt})});
+  const j = await r.json();
+  status.textContent='';
+  out.textContent = j.choices?.[0]?.message?.content ?? JSON.stringify(j,null,2);
+}
+
+async function lookupCall(){
+  const call = document.getElementById('cs-input').value.trim();
+  const out  = document.getElementById('cs-out');
+  if(!call) return;
+  out.textContent='Looking up…';
+  const r = await fetch('/callsign/'+encodeURIComponent(call));
+  const j = await r.json();
+  const h = j.hamdb?.callsign;
+  if(h){
+    out.textContent = [
+      'Call:    '+h.call,
+      'Name:    '+[h.fname,h.mi,h.name].filter(Boolean).join(' '),
+      'Class:   '+h.class,
+      'Grid:    '+h.grid,
+      'QTH:     '+h.addr2+', '+h.state,
+      'Expires: '+h.expires,
+    ].join('\n');
+  } else {
+    out.textContent = JSON.stringify(j, null, 2);
+  }
+}
+
+async function checkStatus(){
+  const svcs = [
+    ['s-direwolf',  '/status/direwolf'],
+    ['s-aprsack',   '/status/aprs-ack'],
+    ['s-ollama',    '/status/hailo-ollama'],
+    ['s-openwebui', '/status/openwebui'],
+    ['s-kiwix',     '/status/kiwix'],
+    ['s-calibre',   '/status/calibre'],
+    ['s-jellyfin',  '/status/jellyfin'],
+    ['s-nginx',     '/status/nginx'],
+  ];
+  for(const [id, url] of svcs){
+    fetch(url).then(r=>r.json()).then(j=>{
+      const el = document.getElementById(id);
+      el.innerHTML = '<span class="dot '+(j.active?'ok':'err')+'"></span>'+(j.active?'active':'inactive');
+    }).catch(()=>{
+      document.getElementById(id).innerHTML='<span class="dot err"></span>error';
+    });
+  }
+}
+
+checkStatus();

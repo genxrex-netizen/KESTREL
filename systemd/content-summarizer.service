@@ -1,0 +1,10 @@
+[Unit]
+Description=Phase 0 AI Summary Pipeline (content_index.sqlite summary column)
+After=network.target hailo-ollama.service kiwix.service
+Wants=hailo-ollama.service kiwix.service
+
+[Service]
+Type=oneshot
+User=ko4kks
+WorkingDirectory=/home/ko4kks/mesh-hub
+ExecStart=/usr/bin/python3 /home/ko4kks/mesh-hub/content-summarizer.py --execute

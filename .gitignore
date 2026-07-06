@@ -1,0 +1,4 @@
+.secret_key
+mesh-hub.db
+__pycache__/
+*.pyc
