@@ -1,8 +1,15 @@
 from flask import Blueprint, request, redirect, url_for, abort, render_template, session
 
 from models import db, now
+from extensions import app_state
 
 trusted_bp = Blueprint('trusted', __name__)
+
+
+@trusted_bp.before_request
+def check_emcon():
+    if not app_state["byod_enabled"]:
+        abort(503)
 
 
 @trusted_bp.route('/login', methods=['POST'])
