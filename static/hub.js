@@ -22,6 +22,10 @@ try {
   });
   sock.on('fd_qso', () => { if(currentMode==='fieldday') refreshFieldDay(); });
   sock.on('fd_qso_deleted', () => { if(currentMode==='fieldday') refreshFieldDay(); });
+  sock.on('emcomm_log', () => { if(currentMode==='emcomm') refreshEmcomm(); });
+  sock.on('emcomm_log_deleted', () => { if(currentMode==='emcomm') refreshEmcomm(); });
+  sock.on('emcomm_message', () => { if(currentMode==='emcomm') refreshEmcomm(); });
+  sock.on('emcomm_message_deleted', () => { if(currentMode==='emcomm') refreshEmcomm(); });
   sock.on('activity_mode', j => { applyMode(j.mode); });
 } catch(e) { console.warn('Socket.IO init failed:', e); }
 
@@ -32,7 +36,7 @@ function tab(name, btn){
   btn.classList.add('active');
   if(name==='status') checkStatus();
   if(name==='mesh') loadNodes();
-  if(name==='activity'){ loadMode(); loadFdSettings(); }
+  if(name==='activity'){ loadMode(); loadFdSettings(); loadEmcommIncident(); }
 }
 
 async function sendMesh(){
@@ -136,6 +140,11 @@ function applyMode(mode){
     fdPanel.style.display = mode==='fieldday' ? 'block' : 'none';
     if(mode==='fieldday') refreshFieldDay();
   }
+  const ecPanel = document.getElementById('emcomm-panel');
+  if(ecPanel){
+    ecPanel.style.display = mode==='emcomm' ? 'block' : 'none';
+    if(mode==='emcomm') refreshEmcomm();
+  }
 }
 
 async function loadMode(){
@@ -205,6 +214,97 @@ async function refreshFieldDay(){
   renderFdTable(j.qsos);
   const s = await (await fetch('/fd/summary')).json();
   document.getElementById('fd-summary-line').textContent = `${s.total_qsos} QSOs (${s.dupes} dupes) · ${s.total_points} points`;
+}
+
+async function loadEmcommIncident(){
+  const r = await fetch('/emcomm/incident');
+  const j = await r.json();
+  document.getElementById('ec-incident-name').value = j.incident_name || '';
+  document.getElementById('ec-op-period').value = j.op_period || '';
+  document.getElementById('ec-position').value = j.position || '';
+  document.getElementById('ec-tactical-call').value = j.tactical_callsign || '';
+}
+
+async function saveEmcommIncident(){
+  const incident_name = document.getElementById('ec-incident-name').value;
+  const op_period = document.getElementById('ec-op-period').value;
+  const position = document.getElementById('ec-position').value;
+  const tactical_callsign = document.getElementById('ec-tactical-call').value;
+  await fetch('/emcomm/incident',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({incident_name,op_period,position,tactical_callsign})});
+}
+
+async function logEmcommEntry(){
+  const entry = document.getElementById('ec-log-entry').value.trim();
+  if(!entry) return;
+  await fetch('/emcomm/log',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({entry})});
+  document.getElementById('ec-log-entry').value='';
+  refreshEmcomm();
+}
+
+async function deleteEmcommEntry(id){
+  await fetch('/emcomm/log/'+id,{method:'DELETE'});
+  refreshEmcomm();
+}
+
+async function sendEmcommMessage(){
+  const msg_to = document.getElementById('ec-msg-to').value.trim();
+  const msg_from = document.getElementById('ec-msg-from').value.trim();
+  const subject = document.getElementById('ec-msg-subject').value.trim();
+  const body = document.getElementById('ec-msg-body').value.trim();
+  const res = document.getElementById('ec-msg-result');
+  if(!msg_to || !msg_from || !body){res.textContent='Fill in to, from, and message';return;}
+  const r = await fetch('/emcomm/message',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({msg_to,msg_from,subject,body})});
+  const j = await r.json();
+  if(j.error){res.textContent=j.error;return;}
+  res.textContent = 'Sent ✓';
+  document.getElementById('ec-msg-subject').value='';
+  document.getElementById('ec-msg-body').value='';
+  refreshEmcomm();
+}
+
+async function setEmcommMessageStatus(id, status){
+  await fetch('/emcomm/message/'+id+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status})});
+  refreshEmcomm();
+}
+
+async function deleteEmcommMessage(id){
+  await fetch('/emcomm/message/'+id,{method:'DELETE'});
+  refreshEmcomm();
+}
+
+function renderEmcommLogTable(log){
+  const table = document.getElementById('ec-log-table');
+  table.innerHTML = '<tr><th>Time</th><th>Entry</th><th>By</th><th></th></tr>' +
+    log.map(e => `<tr>
+      <td>${e.ts.split('T')[1].split('.')[0]}</td><td>${escHtml(e.entry)}</td><td>${escHtml(e.logged_by)}</td>
+      <td><button class="btn status-btn" onclick="deleteEmcommEntry(${e.id})">x</button></td>
+    </tr>`).join('');
+}
+
+function renderEmcommMsgTable(msgs){
+  const table = document.getElementById('ec-msg-table');
+  table.innerHTML = '<tr><th>Time</th><th>To</th><th>From</th><th>Subject</th><th>Status</th><th></th></tr>' +
+    msgs.map(m => `<tr>
+      <td>${m.ts.split('T')[1].split('.')[0]}</td><td>${escHtml(m.msg_to)}</td><td>${escHtml(m.msg_from)}</td><td>${escHtml(m.subject)}</td>
+      <td><span class="status-badge ${m.status}">${m.status}</span></td>
+      <td>
+        <button class="btn status-btn" onclick="setEmcommMessageStatus(${m.id},'sent')">Sent</button>
+        <button class="btn status-btn" onclick="setEmcommMessageStatus(${m.id},'received')">Recv</button>
+        <button class="btn status-btn" onclick="setEmcommMessageStatus(${m.id},'delivered')">Deliv</button>
+        <button class="btn status-btn" onclick="deleteEmcommMessage(${m.id})">x</button>
+      </td>
+    </tr>`).join('');
+}
+
+async function refreshEmcomm(){
+  const log = await (await fetch('/emcomm/log')).json();
+  renderEmcommLogTable(log.log);
+  const msgs = await (await fetch('/emcomm/message')).json();
+  renderEmcommMsgTable(msgs.messages);
+  const s = await (await fetch('/emcomm/summary')).json();
+  document.getElementById('ec-summary-line').textContent = `${s.log_count} entries · ${s.message_count} messages`;
 }
 
 checkStatus();

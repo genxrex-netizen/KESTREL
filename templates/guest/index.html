@@ -29,9 +29,13 @@ button:hover{background:#2ea043}
 <div class="panel" id="fd-banner" style="display:none;margin-top:12px">
   <p>Field Day is live! <a href="/g/fd" style="color:#58a6ff">View the scoreboard &rarr;</a></p>
 </div>
+<div class="panel" id="emcomm-banner" style="display:none;margin-top:12px">
+  <p>EMCOMM activation is live! <a href="/g/emcomm" style="color:#58a6ff">View the deployment log &rarr;</a></p>
+</div>
 <script>
 fetch('/activity/mode').then(r=>r.json()).then(j=>{
   if(j.mode==='fieldday') document.getElementById('fd-banner').style.display='block';
+  if(j.mode==='emcomm') document.getElementById('emcomm-banner').style.display='block';
 });
 </script>
 </body>

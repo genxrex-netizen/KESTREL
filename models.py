@@ -55,6 +55,37 @@ def init_db():
             logged_by TEXT
         )
     """)
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS emcomm_incident (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            incident_name TEXT DEFAULT '',
+            op_period TEXT DEFAULT '',
+            position TEXT DEFAULT '',
+            tactical_callsign TEXT DEFAULT ''
+        )
+    """)
+    db.execute("INSERT OR IGNORE INTO emcomm_incident (id, incident_name, op_period, position, tactical_callsign) VALUES (1, '', '', '', '')")
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS emcomm_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ts TEXT,
+            entry TEXT,
+            logged_by TEXT
+        )
+    """)
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS emcomm_message (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ts TEXT,
+            msg_to TEXT,
+            msg_from TEXT,
+            subject TEXT,
+            body TEXT,
+            status TEXT DEFAULT 'sent',
+            status_ts TEXT,
+            logged_by TEXT
+        )
+    """)
     db.commit()
 
 

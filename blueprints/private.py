@@ -4,6 +4,7 @@ import requests
 from flask import Blueprint, request, jsonify, render_template, Response
 
 import fieldday as fd
+import emcomm as ec
 from extensions import socketio
 from config import MYCALL, KISS_HOST, KISS_PORT, LLM_URL, LLM_MODEL, MESH_PORT
 
@@ -269,3 +270,75 @@ def fd_export_adif():
 def fd_export_cabrillo():
     return Response(fd.export_cabrillo(), mimetype='text/plain',
                      headers={'Content-Disposition': 'attachment; filename=fieldday.log'})
+
+# ── EMCOMM Deployment Log (Phase 2b) ────────────────────────────────────────
+
+@private_bp.route('/emcomm/incident', methods=['GET', 'POST'])
+def emcomm_incident():
+    if request.method == 'POST':
+        d = request.json or {}
+        ec.set_incident(d.get('incident_name', ''), d.get('op_period', ''), d.get('position', ''), d.get('tactical_callsign', ''))
+    return jsonify(ec.get_incident())
+
+@private_bp.route('/emcomm/log', methods=['GET', 'POST'])
+def emcomm_log_route():
+    if request.method == 'POST':
+        d = request.json or {}
+        entry = (d.get('entry') or '').strip()
+        if not entry:
+            return jsonify(error='Missing entry'), 400
+        row = ec.log_activity(entry, 'private')
+        socketio.emit('emcomm_log', row)
+        return jsonify(row)
+    return jsonify(log=ec.list_activity())
+
+@private_bp.route('/emcomm/log/<int:entry_id>', methods=['DELETE'])
+def emcomm_log_delete(entry_id):
+    ec.delete_activity(entry_id)
+    socketio.emit('emcomm_log_deleted', {'id': entry_id})
+    return jsonify(ok=True)
+
+@private_bp.route('/emcomm/message', methods=['GET', 'POST'])
+def emcomm_message_route():
+    if request.method == 'POST':
+        d = request.json or {}
+        msg_to = (d.get('msg_to') or '').strip()
+        msg_from = (d.get('msg_from') or '').strip()
+        subject = (d.get('subject') or '').strip()
+        body = (d.get('body') or '').strip()
+        if not msg_to or not msg_from or not body:
+            return jsonify(error='Missing to, from, or message'), 400
+        row = ec.create_message(msg_to, msg_from, subject, body, 'private')
+        socketio.emit('emcomm_message', row)
+        return jsonify(row)
+    return jsonify(messages=ec.list_messages())
+
+@private_bp.route('/emcomm/message/<int:msg_id>/status', methods=['POST'])
+def emcomm_message_status(msg_id):
+    d = request.json or {}
+    status = (d.get('status') or '').strip()
+    row = ec.set_message_status(msg_id, status)
+    if not row:
+        return jsonify(error='Invalid status'), 400
+    socketio.emit('emcomm_message', row)
+    return jsonify(row)
+
+@private_bp.route('/emcomm/message/<int:msg_id>', methods=['DELETE'])
+def emcomm_message_delete(msg_id):
+    ec.delete_message(msg_id)
+    socketio.emit('emcomm_message_deleted', {'id': msg_id})
+    return jsonify(ok=True)
+
+@private_bp.route('/emcomm/summary')
+def emcomm_summary():
+    return jsonify(ec.summary())
+
+@private_bp.route('/emcomm/export/ics214')
+def emcomm_export_ics214():
+    return Response(ec.export_ics214(), mimetype='text/plain',
+                     headers={'Content-Disposition': 'attachment; filename=ics214.txt'})
+
+@private_bp.route('/emcomm/export/ics213')
+def emcomm_export_ics213():
+    return Response(ec.export_ics213(), mimetype='text/plain',
+                     headers={'Content-Disposition': 'attachment; filename=ics213.txt'})

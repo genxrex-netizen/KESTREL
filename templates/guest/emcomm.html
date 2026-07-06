@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EMCOMM Deployment Log</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0d1117;color:#e6edf3;font-family:monospace;font-size:14px;padding:16px}
+h1{font-size:18px;color:#58a6ff;margin-bottom:4px}
+.sub{color:#8b949e;font-size:12px;margin-bottom:12px}
+.panel{background:#161b22;border:1px solid #30363d;border-radius:6px;padding:16px;margin-bottom:12px}
+label{color:#8b949e;font-size:12px}
+table{width:100%;border-collapse:collapse;font-size:12px}
+td,th{padding:6px 10px;border-bottom:1px solid #21262d;text-align:left}
+th{color:#8b949e;font-weight:normal}
+a{color:#58a6ff}
+.status-badge{padding:2px 6px;border-radius:3px;font-size:11px}
+.status-badge.sent{background:#3d3d1f;color:#d4c95e}
+.status-badge.received{background:#1f3d3d;color:#5ecdd4}
+.status-badge.delivered{background:#1f3d24;color:#5ed47a}
+</style>
+</head>
+<body>
+<h1>EMCOMM Deployment Log</h1>
+<div class="sub" id="ec-incident-line">Loading incident header...</div>
+<div class="panel">
+  <label>ICS-214 activity log</label>
+  <table id="ec-log-table"><tr><th>Time</th><th>Entry</th></tr></table>
+</div>
+<div class="panel">
+  <label>ICS-213 messages</label>
+  <table id="ec-msg-table"><tr><th>Time</th><th>To</th><th>From</th><th>Subject</th><th>Status</th></tr></table>
+</div>
+<p style="color:#8b949e;font-size:11px">Have an access code? <a href="/">Enter the Trusted portal</a> to log tactical entries.</p>
+<script src="/static/socket.io.js"></script>
+<script>
+function escHtml(s){ return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+async function refresh(){
+  const r = await fetch('/g/emcomm/summary');
+  const j = await r.json();
+  const inc = j.incident;
+  document.getElementById('ec-incident-line').textContent =
+    `${inc.incident_name || 'No incident set'} — OP ${inc.op_period || '?'} — ${inc.position || '?'} — ${inc.tactical_callsign || '?'}`;
+  document.getElementById('ec-log-table').innerHTML = '<tr><th>Time</th><th>Entry</th></tr>' +
+    j.recent_log.map(e => `<tr><td>${e.ts.split('T')[1].split('.')[0]}</td><td>${escHtml(e.entry)}</td></tr>`).join('');
+  document.getElementById('ec-msg-table').innerHTML = '<tr><th>Time</th><th>To</th><th>From</th><th>Subject</th><th>Status</th></tr>' +
+    j.recent_messages.map(m => `<tr><td>${m.ts.split('T')[1].split('.')[0]}</td><td>${escHtml(m.msg_to)}</td><td>${escHtml(m.msg_from)}</td><td>${escHtml(m.subject)}</td><td><span class="status-badge ${m.status}">${m.status}</span></td></tr>`).join('');
+}
+refresh();
+try {
+  const sock = io();
+  sock.on('emcomm_log', refresh);
+  sock.on('emcomm_log_deleted', refresh);
+  sock.on('emcomm_message', refresh);
+  sock.on('emcomm_message_deleted', refresh);
+} catch(e) {}
+setInterval(refresh, 15000);
+</script>
+</body>
+</html>

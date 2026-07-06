@@ -1,6 +1,7 @@
 from flask import Blueprint, render_template, abort, jsonify
 
 import fieldday as fd
+import emcomm as ec
 from extensions import app_state
 
 guest_bp = Blueprint('guest', __name__)
@@ -35,3 +36,14 @@ def fd_scoreboard():
 @guest_bp.route('/fd/summary')
 def fd_scoreboard_summary():
     return jsonify(fd.summary())
+
+
+# ── EMCOMM read-only board (Phase 2b) ───────────────────────────────────────
+
+@guest_bp.route('/emcomm')
+def emcomm_board():
+    return render_template('guest/emcomm.html')
+
+@guest_bp.route('/emcomm/summary')
+def emcomm_board_summary():
+    return jsonify(ec.summary())

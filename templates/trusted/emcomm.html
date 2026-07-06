@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tactical Station — EMCOMM Log</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0d1117;color:#e6edf3;font-family:monospace;font-size:14px;padding:16px}
+h1{font-size:16px;color:#58a6ff;margin-bottom:12px}
+.panel{background:#161b22;border:1px solid #30363d;border-radius:6px;padding:16px;margin-bottom:12px}
+label{color:#8b949e;font-size:12px}
+input,textarea{width:100%;background:#0d1117;border:1px solid #30363d;color:#e6edf3;padding:6px 8px;border-radius:4px;font-family:monospace;font-size:13px;margin-top:4px}
+.row{display:flex;gap:8px}
+.row>*{flex:1}
+button{background:#238636;border:none;color:#fff;padding:6px 14px;border-radius:4px;cursor:pointer;font-family:monospace;margin-top:8px}
+.status-btn{background:#21262d;font-size:11px;padding:2px 6px;margin:0 2px 0 0}
+table{width:100%;border-collapse:collapse;font-size:12px;margin-top:12px}
+td,th{padding:6px 10px;border-bottom:1px solid #21262d;text-align:left}
+th{color:#8b949e;font-weight:normal}
+.status-badge{padding:2px 6px;border-radius:3px;font-size:11px}
+.status-badge.sent{background:#3d3d1f;color:#d4c95e}
+.status-badge.received{background:#1f3d3d;color:#5ecdd4}
+.status-badge.delivered{background:#1f3d24;color:#5ed47a}
+</style>
+</head>
+<body>
+<h1>Tactical Station — EMCOMM Deployment Log</h1>
+<div class="panel">
+  <label>ICS-214 entry</label>
+  <input id="log-entry" placeholder="Shelter opened, 12 occupants">
+  <button onclick="logEntry()">Log entry</button>
+</div>
+<div class="panel">
+  <label>ICS-213 message</label>
+  <div class="row">
+    <div><label>To</label><input id="msg-to" placeholder="EOC"></div>
+    <div><label>From</label><input id="msg-from" placeholder="Shelter 3"></div>
+  </div>
+  <label>Subject</label><input id="msg-subject" placeholder="Resource request">
+  <label>Message</label><textarea id="msg-body" rows="3" placeholder="Need 2 cases water..."></textarea>
+  <button onclick="sendMessage()">Send message</button>
+  <span id="msg-result" style="margin-left:12px;font-size:12px;color:#8b949e"></span>
+</div>
+<div class="panel">
+  <div id="ec-summary" style="color:#8b949e;font-size:12px;margin-bottom:8px">0 entries · 0 messages</div>
+  <table id="log-table"><tr><th>Time</th><th>Entry</th></tr></table>
+  <table id="msg-table"><tr><th>Time</th><th>To</th><th>From</th><th>Subject</th><th>Status</th><th></th></tr></table>
+</div>
+<script>
+function esc(s){return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+async function logEntry(){
+  const entry = document.getElementById('log-entry').value.trim();
+  if(!entry) return;
+  await fetch('/t/emcomm/log',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({entry})});
+  document.getElementById('log-entry').value='';
+  refresh();
+}
+async function sendMessage(){
+  const msg_to = document.getElementById('msg-to').value.trim();
+  const msg_from = document.getElementById('msg-from').value.trim();
+  const subject = document.getElementById('msg-subject').value.trim();
+  const body = document.getElementById('msg-body').value.trim();
+  const res = document.getElementById('msg-result');
+  if(!msg_to || !msg_from || !body){res.textContent='Fill in to, from, and message';return;}
+  const r = await fetch('/t/emcomm/message',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({msg_to,msg_from,subject,body})});
+  const j = await r.json();
+  if(j.error){res.textContent=j.error;return;}
+  res.textContent = 'Sent ✓';
+  document.getElementById('msg-subject').value='';
+  document.getElementById('msg-body').value='';
+  refresh();
+}
+async function setStatus(id, status){
+  await fetch('/t/emcomm/message/'+id+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status})});
+  refresh();
+}
+async function refresh(){
+  const r = await fetch('/t/emcomm/summary');
+  const j = await r.json();
+  document.getElementById('ec-summary').textContent = `${j.log_count} entries · ${j.message_count} messages`;
+  document.getElementById('log-table').innerHTML = '<tr><th>Time</th><th>Entry</th></tr>' +
+    j.recent_log.map(e=>`<tr><td>${e.ts.split('T')[1].split('.')[0]}</td><td>${esc(e.entry)}</td></tr>`).join('');
+  document.getElementById('msg-table').innerHTML = '<tr><th>Time</th><th>To</th><th>From</th><th>Subject</th><th>Status</th><th></th></tr>' +
+    j.recent_messages.map(m=>`<tr><td>${m.ts.split('T')[1].split('.')[0]}</td><td>${esc(m.msg_to)}</td><td>${esc(m.msg_from)}</td><td>${esc(m.subject)}</td>` +
+      `<td><span class="status-badge ${m.status}">${m.status}</span></td>` +
+      `<td><button class="status-btn" onclick="setStatus(${m.id},'sent')">Sent</button><button class="status-btn" onclick="setStatus(${m.id},'received')">Recv</button><button class="status-btn" onclick="setStatus(${m.id},'delivered')">Deliv</button></td></tr>`).join('');
+}
+refresh();
+setInterval(refresh, 15000);
+</script>
+</body>
+</html>

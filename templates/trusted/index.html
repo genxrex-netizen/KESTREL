@@ -17,10 +17,12 @@ p{color:#8b949e;font-size:12px}
   <h1>GoBox Trusted Portal</h1>
   <p>Access code accepted. Rights-cleared personal media (licensed-personal) ships here in a later phase.</p>
   <p id="fd-link" style="display:none;margin-top:12px"><a href="/t/fd" style="color:#58a6ff">Field Day GOTA logging &rarr;</a></p>
+  <p id="emcomm-link" style="display:none;margin-top:12px"><a href="/t/emcomm" style="color:#58a6ff">EMCOMM tactical logging &rarr;</a></p>
 </div>
 <script>
 fetch('/activity/mode').then(r=>r.json()).then(j=>{
   if(j.mode==='fieldday') document.getElementById('fd-link').style.display='block';
+  if(j.mode==='emcomm') document.getElementById('emcomm-link').style.display='block';
 });
 </script>
 </body>

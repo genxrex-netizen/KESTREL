@@ -1,6 +1,7 @@
 from flask import Blueprint, request, redirect, url_for, abort, render_template, session, jsonify
 
 import fieldday as fd
+import emcomm as ec
 from models import db, now
 from extensions import app_state, socketio
 
@@ -52,3 +53,47 @@ def fd_gota_log():
 @trusted_bp.route('/fd/summary')
 def fd_gota_summary():
     return jsonify(fd.summary())
+
+
+# ── EMCOMM tactical station logging (Phase 2b) ──────────────────────────────
+
+@trusted_bp.route('/emcomm')
+def emcomm_tactical():
+    return render_template('trusted/emcomm.html')
+
+@trusted_bp.route('/emcomm/log', methods=['POST'])
+def emcomm_tactical_log():
+    d = request.get_json(silent=True) or request.form
+    entry = (d.get('entry') or '').strip()
+    if not entry:
+        return jsonify(error='Missing entry'), 400
+    row = ec.log_activity(entry, 'tactical')
+    socketio.emit('emcomm_log', row)
+    return jsonify(row)
+
+@trusted_bp.route('/emcomm/message', methods=['POST'])
+def emcomm_tactical_message():
+    d = request.get_json(silent=True) or request.form
+    msg_to = (d.get('msg_to') or '').strip()
+    msg_from = (d.get('msg_from') or '').strip()
+    subject = (d.get('subject') or '').strip()
+    body = (d.get('body') or '').strip()
+    if not msg_to or not msg_from or not body:
+        return jsonify(error='Missing to, from, or message'), 400
+    row = ec.create_message(msg_to, msg_from, subject, body, 'tactical')
+    socketio.emit('emcomm_message', row)
+    return jsonify(row)
+
+@trusted_bp.route('/emcomm/message/<int:msg_id>/status', methods=['POST'])
+def emcomm_tactical_status(msg_id):
+    d = request.get_json(silent=True) or request.form
+    status = (d.get('status') or '').strip()
+    row = ec.set_message_status(msg_id, status)
+    if not row:
+        return jsonify(error='Invalid status'), 400
+    socketio.emit('emcomm_message', row)
+    return jsonify(row)
+
+@trusted_bp.route('/emcomm/summary')
+def emcomm_tactical_summary():
+    return jsonify(ec.summary())

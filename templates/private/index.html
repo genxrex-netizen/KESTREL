@@ -37,6 +37,14 @@ button.btn:hover{background:#2ea043}
 #fd-table th{color:#8b949e;font-weight:normal}
 #fd-table tr.dupe{opacity:.5;text-decoration:line-through}
 .mode-btn.active{background:#1f6feb;color:#fff}
+#ec-log-table,#ec-msg-table{width:100%;border-collapse:collapse;font-size:12px}
+#ec-log-table td,#ec-log-table th,#ec-msg-table td,#ec-msg-table th{padding:6px 10px;border-bottom:1px solid #21262d;text-align:left}
+#ec-log-table th,#ec-msg-table th{color:#8b949e;font-weight:normal}
+.status-badge{padding:2px 6px;border-radius:3px;font-size:11px}
+.status-badge.sent{background:#3d3d1f;color:#d4c95e}
+.status-badge.received{background:#1f3d3d;color:#5ecdd4}
+.status-badge.delivered{background:#1f3d24;color:#5ed47a}
+.status-btn{background:#21262d;font-size:11px;padding:2px 6px;margin:0 2px 0 0}
 </style>
 </head>
 <body>
@@ -198,6 +206,53 @@ button.btn:hover{background:#2ea043}
         </span>
       </div>
       <table id="fd-table"><tr><th>Time</th><th>Call</th><th>Band</th><th>Mode</th><th>Class</th><th>Sect</th><th>Pts</th><th></th></tr></table>
+    </div>
+  </div>
+
+  <div id="emcomm-panel" style="display:none">
+    <div class="panel">
+      <div style="color:#8b949e;font-size:12px;margin-bottom:8px">Incident header</div>
+      <div class="row">
+        <div><label>Incident name</label><input id="ec-incident-name" placeholder="Tropical Storm ..."></div>
+        <div><label>Operational period</label><input id="ec-op-period" placeholder="1 / 0600-1800"></div>
+      </div>
+      <div class="row">
+        <div><label>Position</label><input id="ec-position" placeholder="Net Control"></div>
+        <div><label>Tactical callsign</label><input id="ec-tactical-call" placeholder="SHELTER 3"></div>
+      </div>
+      <button class="btn" onclick="saveEmcommIncident()">Save</button>
+    </div>
+
+    <div class="panel">
+      <div style="color:#8b949e;font-size:12px;margin-bottom:8px">ICS-214 Activity Log</div>
+      <div class="row">
+        <div style="flex:3"><label>Entry</label><input id="ec-log-entry" placeholder="Shelter opened, 12 occupants"></div>
+      </div>
+      <button class="btn" onclick="logEmcommEntry()">Log entry</button>
+      <table id="ec-log-table" style="margin-top:10px"><tr><th>Time</th><th>Entry</th><th>By</th><th></th></tr></table>
+    </div>
+
+    <div class="panel">
+      <div style="color:#8b949e;font-size:12px;margin-bottom:8px">ICS-213 General Message</div>
+      <div class="row">
+        <div><label>To</label><input id="ec-msg-to" placeholder="EOC"></div>
+        <div><label>From</label><input id="ec-msg-from" placeholder="Shelter 3"></div>
+      </div>
+      <div><label>Subject</label><input id="ec-msg-subject" placeholder="Resource request"></div>
+      <div><label>Message</label><textarea id="ec-msg-body" rows="3" placeholder="Need 2 cases water..."></textarea></div>
+      <button class="btn" onclick="sendEmcommMessage()">Send message</button>
+      <span id="ec-msg-result" style="margin-left:12px;font-size:12px;color:#8b949e"></span>
+      <table id="ec-msg-table" style="margin-top:10px"><tr><th>Time</th><th>To</th><th>From</th><th>Subject</th><th>Status</th><th></th></tr></table>
+    </div>
+
+    <div class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <span style="color:#8b949e;font-size:12px" id="ec-summary-line">0 entries · 0 messages</span>
+        <span>
+          <a class="btn" style="text-decoration:none;display:inline-block;background:#21262d;font-size:11px;padding:3px 8px" href="/emcomm/export/ics214">ICS-214</a>
+          <a class="btn" style="text-decoration:none;display:inline-block;background:#21262d;font-size:11px;padding:3px 8px" href="/emcomm/export/ics213">ICS-213</a>
+        </span>
+      </div>
     </div>
   </div>
 </div>
