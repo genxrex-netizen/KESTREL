@@ -86,6 +86,33 @@ def init_db():
             logged_by TEXT
         )
     """)
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS sc_settings (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            station_call TEXT DEFAULT '',
+            station_grid TEXT DEFAULT ''
+        )
+    """)
+    db.execute("INSERT OR IGNORE INTO sc_settings (id, station_call, station_grid) VALUES (1, '', '')")
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS sc_qso (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ts TEXT,
+            satellite TEXT,
+            callsign TEXT,
+            my_grid TEXT,
+            their_grid TEXT,
+            mode TEXT,
+            notes TEXT,
+            logged_by TEXT
+        )
+    """)
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS sc_meta (
+            key TEXT PRIMARY KEY,
+            value TEXT
+        )
+    """)
     db.commit()
 
 

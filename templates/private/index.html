@@ -255,6 +255,63 @@ button.btn:hover{background:#2ea043}
       </div>
     </div>
   </div>
+
+  <div id="space-panel" style="display:none">
+    <div class="panel">
+      <div style="color:#8b949e;font-size:12px;margin-bottom:8px">Station settings</div>
+      <div class="row">
+        <div><label>Callsign</label><input id="sp-station-call" placeholder="KO4KKS"></div>
+        <div><label>Grid square</label><input id="sp-station-grid" placeholder="EL99mc"></div>
+      </div>
+      <button class="btn" onclick="saveSpaceSettings()">Save</button>
+    </div>
+
+    <div class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <span style="color:#8b949e;font-size:12px">Upcoming passes — next 48h (ISS + FM birds)</span>
+        <span>
+          <span id="sp-tle-status" style="font-size:11px;color:#8b949e;margin-right:8px"></span>
+          <button class="btn" style="background:#21262d;font-size:11px;padding:3px 8px" onclick="refreshTle()">Refresh TLEs</button>
+        </span>
+      </div>
+      <table id="sp-pass-table"><tr><th>Sat</th><th>AOS</th><th>TCA (max el)</th><th>LOS</th><th>Dur</th></tr></table>
+    </div>
+
+    <div class="panel">
+      <div style="color:#8b949e;font-size:12px;margin-bottom:8px">EME (moon) window</div>
+      <div id="sp-moon-now" style="font-size:12px;margin-bottom:8px">Loading…</div>
+      <div id="sp-moon-windows" style="font-size:12px"></div>
+    </div>
+
+    <div class="panel">
+      <div style="color:#8b949e;font-size:12px;margin-bottom:8px">Log satellite QSO</div>
+      <div class="row">
+        <div><label>Satellite</label>
+          <select id="sp-qso-sat">
+            <option>ISS</option><option>SO-50</option><option>AO-85</option><option>AO-91</option><option>AO-95</option>
+          </select>
+        </div>
+        <div><label>Callsign</label><input id="sp-qso-call" placeholder="W1AW"></div>
+        <div><label>Mode</label>
+          <select id="sp-qso-mode"><option>FM</option><option>SSB</option><option>CW</option><option>DIGITAL</option></select>
+        </div>
+      </div>
+      <div class="row">
+        <div><label>Their grid</label><input id="sp-qso-grid" placeholder="FN31pr"></div>
+        <div style="flex:2"><label>Notes</label><input id="sp-qso-notes" placeholder="signal report, etc."></div>
+      </div>
+      <button class="btn" onclick="logSpaceQso()">Log contact</button>
+      <span id="sp-qso-result" style="margin-left:12px;font-size:12px;color:#8b949e"></span>
+    </div>
+
+    <div class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <span style="color:#8b949e;font-size:12px" id="sp-summary-line">0 QSOs</span>
+        <a class="btn" style="text-decoration:none;display:inline-block;background:#21262d;font-size:11px;padding:3px 8px" href="/space/export/adif">ADIF</a>
+      </div>
+      <table id="sp-qso-table"><tr><th>Time</th><th>Sat</th><th>Call</th><th>Grid</th><th>Mode</th><th></th></tr></table>
+    </div>
+  </div>
 </div>
 
 <script src="/static/hub.js"></script>

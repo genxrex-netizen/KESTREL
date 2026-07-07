@@ -26,6 +26,8 @@ try {
   sock.on('emcomm_log_deleted', () => { if(currentMode==='emcomm') refreshEmcomm(); });
   sock.on('emcomm_message', () => { if(currentMode==='emcomm') refreshEmcomm(); });
   sock.on('emcomm_message_deleted', () => { if(currentMode==='emcomm') refreshEmcomm(); });
+  sock.on('sc_qso', () => { if(currentMode==='space') refreshSpaceQsos(); });
+  sock.on('sc_qso_deleted', () => { if(currentMode==='space') refreshSpaceQsos(); });
   sock.on('activity_mode', j => { applyMode(j.mode); });
 } catch(e) { console.warn('Socket.IO init failed:', e); }
 
@@ -36,7 +38,7 @@ function tab(name, btn){
   btn.classList.add('active');
   if(name==='status') checkStatus();
   if(name==='mesh') loadNodes();
-  if(name==='activity'){ loadMode(); loadFdSettings(); loadEmcommIncident(); }
+  if(name==='activity'){ loadMode(); loadFdSettings(); loadEmcommIncident(); loadSpaceSettings(); }
 }
 
 async function sendMesh(){
@@ -144,6 +146,11 @@ function applyMode(mode){
   if(ecPanel){
     ecPanel.style.display = mode==='emcomm' ? 'block' : 'none';
     if(mode==='emcomm') refreshEmcomm();
+  }
+  const spPanel = document.getElementById('space-panel');
+  if(spPanel){
+    spPanel.style.display = mode==='space' ? 'block' : 'none';
+    if(mode==='space') refreshSpace();
   }
 }
 
@@ -305,6 +312,110 @@ async function refreshEmcomm(){
   renderEmcommMsgTable(msgs.messages);
   const s = await (await fetch('/emcomm/summary')).json();
   document.getElementById('ec-summary-line').textContent = `${s.log_count} entries · ${s.message_count} messages`;
+}
+
+function fmtUtc(iso){
+  if(!iso) return '—';
+  const d = new Date(iso);
+  const pad = n => String(n).padStart(2,'0');
+  return `${pad(d.getUTCMonth()+1)}/${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}Z`;
+}
+
+async function loadSpaceSettings(){
+  const r = await fetch('/space/settings');
+  const j = await r.json();
+  document.getElementById('sp-station-call').value = j.station_call || '';
+  document.getElementById('sp-station-grid').value = j.station_grid || '';
+}
+
+async function saveSpaceSettings(){
+  const station_call = document.getElementById('sp-station-call').value;
+  const station_grid = document.getElementById('sp-station-grid').value;
+  await fetch('/space/settings',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({station_call,station_grid})});
+}
+
+async function refreshTle(){
+  const status = document.getElementById('sp-tle-status');
+  status.textContent = 'Fetching…';
+  const r = await fetch('/space/tle/refresh',{method:'POST'});
+  const j = await r.json();
+  status.textContent = j.ok ? 'Updated ✓' : 'Fetch failed (offline?)';
+  refreshSpacePasses();
+}
+
+async function refreshSpacePasses(){
+  const status = document.getElementById('sp-tle-status');
+  const tle = await (await fetch('/space/tle')).json();
+  if(tle.fetched_at){
+    status.textContent = (tle.stale ? '⚠ stale — ' : '') + 'TLE: ' + fmtUtc(tle.fetched_at);
+  } else {
+    status.textContent = '⚠ no TLE data yet';
+  }
+  const r = await fetch('/space/passes');
+  const j = await r.json();
+  const table = document.getElementById('sp-pass-table');
+  table.innerHTML = '<tr><th>Sat</th><th>AOS</th><th>TCA (max el)</th><th>LOS</th><th>Dur</th></tr>' +
+    j.passes.map(p => `<tr title="${escHtml(p.notes||'')}">
+      <td>${escHtml(p.satellite)}</td><td>${fmtUtc(p.aos)}</td>
+      <td>${fmtUtc(p.tca)} (${p.max_el!==undefined?p.max_el+'°':'?'})</td>
+      <td>${fmtUtc(p.los)}</td><td>${p.duration_min!==undefined?p.duration_min+'m':'?'}</td>
+    </tr>`).join('');
+}
+
+async function refreshSpaceMoon(){
+  const r = await fetch('/space/moon');
+  const j = await r.json();
+  const now = j.now;
+  document.getElementById('sp-moon-now').textContent =
+    now.up ? `Moon up: Az ${now.az}° El ${now.el}° · ${Math.round(now.range_km).toLocaleString()} km` : `Moon down (Az ${now.az}° El ${now.el}°)`;
+  document.getElementById('sp-moon-windows').innerHTML = j.windows.length ?
+    j.windows.map(w => `${fmtUtc(w.start)} → ${fmtUtc(w.end)}${w.ongoing?' (in progress)':''}`).join('<br>') :
+    'No windows in range';
+}
+
+async function logSpaceQso(){
+  const satellite = document.getElementById('sp-qso-sat').value;
+  const callsign = document.getElementById('sp-qso-call').value.trim();
+  const mode = document.getElementById('sp-qso-mode').value;
+  const their_grid = document.getElementById('sp-qso-grid').value.trim();
+  const notes = document.getElementById('sp-qso-notes').value.trim();
+  const res = document.getElementById('sp-qso-result');
+  if(!callsign){res.textContent='Enter a callsign';return;}
+  const r = await fetch('/space/qso',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({satellite,callsign,mode,their_grid,notes})});
+  const j = await r.json();
+  if(j.error){res.textContent=j.error;return;}
+  res.textContent = 'Logged ✓';
+  document.getElementById('sp-qso-call').value='';
+  document.getElementById('sp-qso-grid').value='';
+  document.getElementById('sp-qso-notes').value='';
+  refreshSpaceQsos();
+}
+
+async function deleteSpaceQso(id){
+  await fetch('/space/qso/'+id,{method:'DELETE'});
+  refreshSpaceQsos();
+}
+
+async function refreshSpaceQsos(){
+  const r = await fetch('/space/qso');
+  const j = await r.json();
+  const table = document.getElementById('sp-qso-table');
+  table.innerHTML = '<tr><th>Time</th><th>Sat</th><th>Call</th><th>Grid</th><th>Mode</th><th></th></tr>' +
+    j.qsos.map(q => `<tr>
+      <td>${q.ts.split('T')[1].split('.')[0]}</td><td>${escHtml(q.satellite)}</td><td>${escHtml(q.callsign)}</td>
+      <td>${escHtml(q.their_grid||'')}</td><td>${q.mode}</td>
+      <td><button class="btn" style="background:#21262d;font-size:11px;padding:2px 6px;margin:0" onclick="deleteSpaceQso(${q.id})">x</button></td>
+    </tr>`).join('');
+  const s = await (await fetch('/space/summary')).json();
+  document.getElementById('sp-summary-line').textContent = `${s.total_qsos} QSOs`;
+}
+
+async function refreshSpace(){
+  refreshSpacePasses();
+  refreshSpaceMoon();
+  refreshSpaceQsos();
 }
 
 checkStatus();

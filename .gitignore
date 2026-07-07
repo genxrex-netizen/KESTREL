@@ -2,3 +2,4 @@
 mesh-hub.db
 __pycache__/
 *.pyc
+space_data/

@@ -32,10 +32,14 @@ button:hover{background:#2ea043}
 <div class="panel" id="emcomm-banner" style="display:none;margin-top:12px">
   <p>EMCOMM activation is live! <a href="/g/emcomm" style="color:#58a6ff">View the deployment log &rarr;</a></p>
 </div>
+<div class="panel" id="space-banner" style="display:none;margin-top:12px">
+  <p>Space Comms is live! <a href="/g/space" style="color:#58a6ff">View passes &amp; QSO log &rarr;</a></p>
+</div>
 <script>
 fetch('/activity/mode').then(r=>r.json()).then(j=>{
   if(j.mode==='fieldday') document.getElementById('fd-banner').style.display='block';
   if(j.mode==='emcomm') document.getElementById('emcomm-banner').style.display='block';
+  if(j.mode==='space') document.getElementById('space-banner').style.display='block';
 });
 </script>
 </body>

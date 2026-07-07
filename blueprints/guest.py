@@ -2,6 +2,7 @@ from flask import Blueprint, render_template, abort, jsonify
 
 import fieldday as fd
 import emcomm as ec
+import spacecomms as sp
 from extensions import app_state
 
 guest_bp = Blueprint('guest', __name__)
@@ -47,3 +48,22 @@ def emcomm_board():
 @guest_bp.route('/emcomm/summary')
 def emcomm_board_summary():
     return jsonify(ec.summary())
+
+
+# ── Space Comms read-only board (Phase 2c) ──────────────────────────────────
+
+@guest_bp.route('/space')
+def space_board():
+    return render_template('guest/space.html')
+
+@guest_bp.route('/space/summary')
+def space_board_summary():
+    return jsonify(sp.summary())
+
+@guest_bp.route('/space/passes')
+def space_board_passes():
+    return jsonify(passes=sp.next_passes(48, 10.0), satellites=sp.SATELLITES)
+
+@guest_bp.route('/space/moon')
+def space_board_moon():
+    return jsonify(now=sp.moon_now(), windows=sp.moon_windows(3, 10.0))

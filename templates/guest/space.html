@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Space Comms</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0d1117;color:#e6edf3;font-family:monospace;font-size:14px;padding:16px}
+h1{font-size:18px;color:#58a6ff;margin-bottom:4px}
+.sub{color:#8b949e;font-size:12px;margin-bottom:12px}
+.panel{background:#161b22;border:1px solid #30363d;border-radius:6px;padding:16px;margin-bottom:12px}
+label{color:#8b949e;font-size:12px}
+table{width:100%;border-collapse:collapse;font-size:12px}
+td,th{padding:6px 10px;border-bottom:1px solid #21262d;text-align:left}
+th{color:#8b949e;font-weight:normal}
+a{color:#58a6ff}
+</style>
+</head>
+<body>
+<h1>Space Comms</h1>
+<div class="sub">ISS + FM satellite pass ops, EME window, live QSO log</div>
+
+<div class="panel">
+  <label>Upcoming passes (next 48h)</label>
+  <table id="sp-pass-table"><tr><th>Sat</th><th>AOS</th><th>TCA (max el)</th><th>LOS</th><th>Dur</th></tr></table>
+</div>
+
+<div class="panel">
+  <label>EME (moon) window</label>
+  <div id="sp-moon-now" style="margin-top:6px">Loading...</div>
+  <div id="sp-moon-windows" style="margin-top:6px"></div>
+</div>
+
+<div class="panel">
+  <label>QSO log</label>
+  <table id="sp-qso-table"><tr><th>Time</th><th>Sat</th><th>Call</th><th>Grid</th><th>Mode</th></tr></table>
+</div>
+
+<p style="color:#8b949e;font-size:11px">Have an access code? <a href="/">Enter the Trusted portal</a> to log satellite QSOs.</p>
+<script src="/static/socket.io.js"></script>
+<script>
+function escHtml(s){ return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function fmtUtc(iso){
+  if(!iso) return '—';
+  const d = new Date(iso);
+  const pad = n => String(n).padStart(2,'0');
+  return `${pad(d.getUTCMonth()+1)}/${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}Z`;
+}
+async function refreshPasses(){
+  const r = await fetch('/g/space/passes');
+  const j = await r.json();
+  document.getElementById('sp-pass-table').innerHTML = '<tr><th>Sat</th><th>AOS</th><th>TCA (max el)</th><th>LOS</th><th>Dur</th></tr>' +
+    j.passes.map(p => `<tr title="${escHtml(p.notes||'')}">
+      <td>${escHtml(p.satellite)}</td><td>${fmtUtc(p.aos)}</td>
+      <td>${fmtUtc(p.tca)} (${p.max_el!==undefined?p.max_el+'°':'?'})</td>
+      <td>${fmtUtc(p.los)}</td><td>${p.duration_min!==undefined?p.duration_min+'m':'?'}</td>
+    </tr>`).join('');
+}
+async function refreshMoon(){
+  const r = await fetch('/g/space/moon');
+  const j = await r.json();
+  const now = j.now;
+  document.getElementById('sp-moon-now').textContent =
+    now.up ? `Moon up: Az ${now.az}° El ${now.el}°` : `Moon down (Az ${now.az}° El ${now.el}°)`;
+  document.getElementById('sp-moon-windows').innerHTML = j.windows.length ?
+    j.windows.map(w => `${fmtUtc(w.start)} &rarr; ${fmtUtc(w.end)}${w.ongoing?' (in progress)':''}`).join('<br>') :
+    'No windows in range';
+}
+async function refreshQsos(){
+  const r = await fetch('/g/space/summary');
+  const j = await r.json();
+  document.getElementById('sp-qso-table').innerHTML = '<tr><th>Time</th><th>Sat</th><th>Call</th><th>Grid</th><th>Mode</th></tr>' +
+    j.recent.map(q => `<tr><td>${q.ts.split('T')[1].split('.')[0]}</td><td>${escHtml(q.satellite)}</td><td>${escHtml(q.callsign)}</td><td>${escHtml(q.their_grid||'')}</td><td>${q.mode}</td></tr>`).join('');
+}
+function refresh(){ refreshPasses(); refreshMoon(); refreshQsos(); }
+refresh();
+try {
+  const sock = io();
+  sock.on('sc_qso', refreshQsos);
+  sock.on('sc_qso_deleted', refreshQsos);
+} catch(e) {}
+setInterval(refresh, 60000);
+</script>
+</body>
+</html>

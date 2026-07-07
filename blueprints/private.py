@@ -5,6 +5,7 @@ from flask import Blueprint, request, jsonify, render_template, Response
 
 import fieldday as fd
 import emcomm as ec
+import spacecomms as sp
 from extensions import socketio
 from config import MYCALL, KISS_HOST, KISS_PORT, LLM_URL, LLM_MODEL, MESH_PORT
 
@@ -342,3 +343,62 @@ def emcomm_export_ics214():
 def emcomm_export_ics213():
     return Response(ec.export_ics213(), mimetype='text/plain',
                      headers={'Content-Disposition': 'attachment; filename=ics213.txt'})
+
+# ── Space Comms (Phase 2c) ───────────────────────────────────────────────────
+
+@private_bp.route('/space/settings', methods=['GET', 'POST'])
+def space_settings():
+    if request.method == 'POST':
+        d = request.json or {}
+        sp.set_settings(d.get('station_call', ''), d.get('station_grid', ''))
+    return jsonify(sp.get_settings())
+
+@private_bp.route('/space/qso', methods=['GET', 'POST'])
+def space_qso():
+    if request.method == 'POST':
+        d = request.json or {}
+        satellite = (d.get('satellite') or '').strip()
+        callsign = (d.get('callsign') or '').strip()
+        mode = (d.get('mode') or '').strip()
+        if not satellite or not callsign or not mode:
+            return jsonify(error='Missing satellite, callsign, or mode'), 400
+        row = sp.log_qso(satellite, callsign, d.get('their_grid', ''), mode, d.get('notes', ''), 'private')
+        socketio.emit('sc_qso', row)
+        return jsonify(row)
+    return jsonify(qsos=sp.list_qsos())
+
+@private_bp.route('/space/qso/<int:qso_id>', methods=['DELETE'])
+def space_qso_delete(qso_id):
+    sp.delete_qso(qso_id)
+    socketio.emit('sc_qso_deleted', {'id': qso_id})
+    return jsonify(ok=True)
+
+@private_bp.route('/space/summary')
+def space_summary():
+    return jsonify(sp.summary())
+
+@private_bp.route('/space/passes')
+def space_passes():
+    hours = request.args.get('hours', 48, type=int)
+    min_el = request.args.get('min_el', 10.0, type=float)
+    return jsonify(passes=sp.next_passes(hours, min_el), satellites=sp.SATELLITES)
+
+@private_bp.route('/space/moon')
+def space_moon():
+    days = request.args.get('days', 3, type=int)
+    min_el = request.args.get('min_el', 10.0, type=float)
+    return jsonify(now=sp.moon_now(), windows=sp.moon_windows(days, min_el))
+
+@private_bp.route('/space/tle')
+def space_tle_status():
+    return jsonify(sp.tle_status())
+
+@private_bp.route('/space/tle/refresh', methods=['POST'])
+def space_tle_refresh():
+    ok = sp.fetch_tles()
+    return jsonify(ok=ok, **sp.tle_status())
+
+@private_bp.route('/space/export/adif')
+def space_export_adif():
+    return Response(sp.export_adif(), mimetype='text/plain',
+                     headers={'Content-Disposition': 'attachment; filename=spacecomms.adi'})

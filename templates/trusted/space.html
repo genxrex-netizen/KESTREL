@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tactical Station — Space Comms</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0d1117;color:#e6edf3;font-family:monospace;font-size:14px;padding:16px}
+h1{font-size:16px;color:#58a6ff;margin-bottom:12px}
+.panel{background:#161b22;border:1px solid #30363d;border-radius:6px;padding:16px;margin-bottom:12px}
+label{color:#8b949e;font-size:12px}
+input,select{width:100%;background:#0d1117;border:1px solid #30363d;color:#e6edf3;padding:6px 8px;border-radius:4px;font-family:monospace;font-size:13px;margin-top:4px}
+.row{display:flex;gap:8px}
+.row>*{flex:1}
+button{background:#238636;border:none;color:#fff;padding:6px 14px;border-radius:4px;cursor:pointer;font-family:monospace;margin-top:8px}
+table{width:100%;border-collapse:collapse;font-size:12px;margin-top:12px}
+td,th{padding:6px 10px;border-bottom:1px solid #21262d;text-align:left}
+th{color:#8b949e;font-weight:normal}
+</style>
+</head>
+<body>
+<h1>Tactical Station — Space Comms</h1>
+
+<div class="panel">
+  <label>Log satellite QSO</label>
+  <div class="row">
+    <div><label>Satellite</label>
+      <select id="sat">
+        <option>ISS</option><option>SO-50</option><option>AO-85</option><option>AO-91</option><option>AO-95</option>
+      </select>
+    </div>
+    <div><label>Callsign</label><input id="callsign" placeholder="W1AW"></div>
+    <div><label>Mode</label>
+      <select id="mode"><option>FM</option><option>SSB</option><option>CW</option><option>DIGITAL</option></select>
+    </div>
+  </div>
+  <div class="row">
+    <div><label>Their grid</label><input id="their_grid" placeholder="FN31pr"></div>
+    <div style="flex:2"><label>Notes</label><input id="notes" placeholder="signal report, etc."></div>
+  </div>
+  <button onclick="logQso()">Log contact</button>
+  <span id="result" style="margin-left:12px;font-size:12px;color:#8b949e"></span>
+</div>
+
+<div class="panel">
+  <label>Upcoming passes (next 48h)</label>
+  <table id="pass-table"><tr><th>Sat</th><th>AOS</th><th>TCA (max el)</th><th>LOS</th><th>Dur</th></tr></table>
+</div>
+
+<div class="panel">
+  <div id="summary" style="color:#8b949e;font-size:12px;margin-bottom:8px">0 QSOs</div>
+  <table id="qso-table"><tr><th>Time</th><th>Sat</th><th>Call</th><th>Grid</th><th>Mode</th></tr></table>
+</div>
+
+<script>
+function esc(s){return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function fmtUtc(iso){
+  if(!iso) return '—';
+  const d = new Date(iso);
+  const pad = n => String(n).padStart(2,'0');
+  return `${pad(d.getUTCMonth()+1)}/${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}Z`;
+}
+async function logQso(){
+  const satellite = document.getElementById('sat').value;
+  const callsign = document.getElementById('callsign').value.trim();
+  const mode = document.getElementById('mode').value;
+  const their_grid = document.getElementById('their_grid').value.trim();
+  const notes = document.getElementById('notes').value.trim();
+  const res = document.getElementById('result');
+  if(!callsign){res.textContent='Enter a callsign';return;}
+  const r = await fetch('/t/space/qso',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({satellite,callsign,mode,their_grid,notes})});
+  const j = await r.json();
+  if(j.error){res.textContent=j.error;return;}
+  res.textContent = 'Logged ✓';
+  document.getElementById('callsign').value='';
+  document.getElementById('their_grid').value='';
+  document.getElementById('notes').value='';
+  refreshQsos();
+}
+async function refreshPasses(){
+  const r = await fetch('/t/space/passes');
+  const j = await r.json();
+  document.getElementById('pass-table').innerHTML = '<tr><th>Sat</th><th>AOS</th><th>TCA (max el)</th><th>LOS</th><th>Dur</th></tr>' +
+    j.passes.map(p => `<tr title="${esc(p.notes||'')}">
+      <td>${esc(p.satellite)}</td><td>${fmtUtc(p.aos)}</td>
+      <td>${fmtUtc(p.tca)} (${p.max_el!==undefined?p.max_el+'°':'?'})</td>
+      <td>${fmtUtc(p.los)}</td><td>${p.duration_min!==undefined?p.duration_min+'m':'?'}</td>
+    </tr>`).join('');
+}
+async function refreshQsos(){
+  const r = await fetch('/t/space/summary');
+  const j = await r.json();
+  document.getElementById('summary').textContent = `${j.total_qsos} QSOs`;
+  document.getElementById('qso-table').innerHTML = '<tr><th>Time</th><th>Sat</th><th>Call</th><th>Grid</th><th>Mode</th></tr>' +
+    j.recent.map(q=>`<tr><td>${q.ts.split('T')[1].split('.')[0]}</td><td>${esc(q.satellite)}</td><td>${esc(q.callsign)}</td><td>${esc(q.their_grid||'')}</td><td>${q.mode}</td></tr>`).join('');
+}
+refreshPasses();
+refreshQsos();
+setInterval(refreshQsos, 15000);
+</script>
+</body>
+</html>

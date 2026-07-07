@@ -2,6 +2,7 @@ from flask import Blueprint, request, redirect, url_for, abort, render_template,
 
 import fieldday as fd
 import emcomm as ec
+import spacecomms as sp
 from models import db, now
 from extensions import app_state, socketio
 
@@ -97,3 +98,34 @@ def emcomm_tactical_status(msg_id):
 @trusted_bp.route('/emcomm/summary')
 def emcomm_tactical_summary():
     return jsonify(ec.summary())
+
+
+# ── Space Comms satellite QSO logging (Phase 2c) ────────────────────────────
+
+@trusted_bp.route('/space')
+def space_home():
+    return render_template('trusted/space.html')
+
+@trusted_bp.route('/space/qso', methods=['POST'])
+def space_tactical_log():
+    d = request.get_json(silent=True) or request.form
+    satellite = (d.get('satellite') or '').strip()
+    callsign = (d.get('callsign') or '').strip()
+    mode = (d.get('mode') or '').strip()
+    if not satellite or not callsign or not mode:
+        return jsonify(error='Missing satellite, callsign, or mode'), 400
+    row = sp.log_qso(satellite, callsign, d.get('their_grid', ''), mode, d.get('notes', ''), 'tactical')
+    socketio.emit('sc_qso', row)
+    return jsonify(row)
+
+@trusted_bp.route('/space/passes')
+def space_tactical_passes():
+    return jsonify(passes=sp.next_passes(48, 10.0), satellites=sp.SATELLITES)
+
+@trusted_bp.route('/space/moon')
+def space_tactical_moon():
+    return jsonify(now=sp.moon_now(), windows=sp.moon_windows(3, 10.0))
+
+@trusted_bp.route('/space/summary')
+def space_tactical_summary():
+    return jsonify(sp.summary())
