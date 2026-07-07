@@ -6,6 +6,7 @@ from flask import Blueprint, request, jsonify, render_template, Response, abort,
 import fieldday as fd
 import emcomm as ec
 import spacecomms as sp
+import weather as wx
 import librarian as lib
 from extensions import socketio
 from config import MYCALL, KISS_HOST, KISS_PORT, LLM_URL, LLM_MODEL, MESH_PORT
@@ -201,6 +202,12 @@ def send_aprs():
 @private_bp.route('/wx/send', methods=['POST'])
 def send_wx():
     d = request.json or {}
+    wx.log_reading(
+        wind_dir=d.get('wind_dir'), wind_speed=d.get('wind_speed'), gust=d.get('gust'),
+        temp_f=d.get('temp_f'), rain_1h=d.get('rain_1h'), rain_24h=d.get('rain_24h'),
+        rain_midnight=d.get('rain_midnight'), humidity=d.get('humidity'),
+        pressure_mb=d.get('pressure_mb'), source='manual', logged_by='private',
+    )
     info = aprs_wx_info(
         wind_dir=d.get('wind_dir'), wind_speed=d.get('wind_speed'), gust=d.get('gust'),
         temp_f=d.get('temp_f'), rain_1h=d.get('rain_1h'), rain_24h=d.get('rain_24h'),
@@ -210,6 +217,15 @@ def send_wx():
     frame = build_ax25_ui(MYCALL, 'APRS', info, via=['WIDE1-1', 'WIDE2-1'])
     kiss_send(frame)
     return jsonify(ok=True, info=info)
+
+@private_bp.route('/wx/history')
+def wx_history():
+    hours = request.args.get('hours', 72, type=int)
+    return jsonify(hourly=wx.hourly_history(hours), readings=wx.list_readings(20))
+
+@private_bp.route('/wx/forecast')
+def wx_forecast():
+    return jsonify(wx.forecast())
 
 @private_bp.route('/llm', methods=['POST'])
 def llm():

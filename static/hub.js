@@ -38,6 +38,7 @@ function tab(name, btn){
   btn.classList.add('active');
   if(name==='status') checkStatus();
   if(name==='mesh') loadNodes();
+  if(name==='weather'){ loadWxForecast(); loadWxReadings(); }
   if(name==='activity'){ loadMode(); loadFdSettings(); loadEmcommIncident(); loadSpaceSettings(); }
 }
 
@@ -96,6 +97,32 @@ async function sendWx(){
   const j = await r.json();
   res.textContent = j.ok ? 'Sent ✓' : (j.error||'Error');
   infoEl.textContent = j.info || '';
+  if(j.ok){ loadWxForecast(); loadWxReadings(); }
+}
+
+async function loadWxForecast(){
+  const el = document.getElementById('wx-forecast');
+  const r = await fetch('/wx/forecast');
+  const j = await r.json();
+  if(!j.available){ el.textContent = j.reason; return; }
+  const sign = j.trend_delta_3h_mb > 0 ? '+' : '';
+  el.innerHTML = `<b>${escHtml(j.zambretti_text)}</b> (code ${j.zambretti_code}) — ${j.pressure_mb} mb, ${escHtml(j.trend)} (${sign}${j.trend_delta_3h_mb} mb/3h)` +
+                 `<div style="color:#8b949e;font-size:11px;margin-top:4px">as of ${j.as_of.slice(0,16).replace('T',' ')} UTC</div>`;
+}
+
+async function loadWxReadings(){
+  const el = document.getElementById('wx-readings');
+  const r = await fetch('/wx/history?hours=72');
+  const j = await r.json();
+  if(!j.readings.length){ el.textContent = 'No readings logged yet — transmit a WX beacon above to start building history.'; return; }
+  el.innerHTML = j.readings.map(rd => {
+    const parts = [];
+    if(rd.temp_f != null) parts.push(`${rd.temp_f}°F`);
+    if(rd.pressure_mb != null) parts.push(`${rd.pressure_mb}mb`);
+    if(rd.humidity != null) parts.push(`${rd.humidity}%RH`);
+    if(rd.wind_speed != null) parts.push(`${rd.wind_speed}mph@${rd.wind_dir ?? '?'}°`);
+    return `<div class="pkt"><span class="ts">${rd.ts.slice(0,16).replace('T',' ')}</span> ${parts.join(' ') || '(no fields)'}</div>`;
+  }).join('');
 }
 
 async function askLlm(){

@@ -113,6 +113,42 @@ def init_db():
             value TEXT
         )
     """)
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS wx_reading (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ts TEXT,
+            temp_f REAL,
+            humidity REAL,
+            pressure_mb REAL,
+            wind_dir REAL,
+            wind_speed REAL,
+            gust REAL,
+            rain_1h REAL,
+            rain_24h REAL,
+            rain_midnight REAL,
+            source TEXT DEFAULT 'manual',
+            logged_by TEXT
+        )
+    """)
+    db.execute("CREATE INDEX IF NOT EXISTS idx_wx_reading_ts ON wx_reading (ts)")
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS wx_hourly (
+            hour_ts TEXT PRIMARY KEY,
+            sample_count INTEGER,
+            avg_temp_f REAL,
+            avg_humidity REAL,
+            avg_pressure_mb REAL,
+            avg_wind_speed REAL,
+            max_gust REAL,
+            max_rain_1h REAL
+        )
+    """)
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS wx_meta (
+            key TEXT PRIMARY KEY,
+            value TEXT
+        )
+    """)
     db.commit()
 
 
