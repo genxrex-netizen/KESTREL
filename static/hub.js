@@ -81,12 +81,25 @@ async function askLlm(){
   const prompt = document.getElementById('llm-prompt').value.trim();
   const out    = document.getElementById('llm-out');
   const status = document.getElementById('llm-status');
+  const srcEl  = document.getElementById('llm-sources');
   if(!prompt) return;
-  status.textContent='Thinking…'; out.textContent='';
+  status.textContent='Thinking… (can take a minute or more, this is a local offline model)'; out.textContent=''; srcEl.innerHTML='';
   const r = await fetch('/llm',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt})});
   const j = await r.json();
-  status.textContent='';
-  out.textContent = j.choices?.[0]?.message?.content ?? JSON.stringify(j,null,2);
+  status.textContent = r.ok ? '' : (j.error || 'Error');
+  out.textContent = j.choices?.[0]?.message?.content ?? (r.ok ? JSON.stringify(j,null,2) : '');
+  const seen = new Set();
+  const uniqSources = (j.sources || []).filter(s => {
+    const key = s.kind + ':' + (s.id ?? s.path);
+    if (seen.has(key)) return false;
+    seen.add(key); return true;
+  });
+  srcEl.innerHTML = uniqSources.length
+    ? 'Sources: ' + uniqSources.map(s => {
+        const href = s.kind === 'kiwix' ? s.path : `/librarian/open/${s.id}`;
+        return `<a class="chip" href="${href}" target="_blank" rel="noopener">${escHtml(s.label)}</a>`;
+      }).join('')
+    : '';
 }
 
 async function lookupCall(){

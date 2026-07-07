@@ -1,9 +1,12 @@
-from flask import Blueprint, render_template, abort, jsonify
+import requests
+from flask import Blueprint, render_template, abort, jsonify, request, redirect, send_file
 
 import fieldday as fd
 import emcomm as ec
 import spacecomms as sp
+import librarian as lib
 from extensions import app_state
+from config import LLM_URL, LLM_MODEL
 
 guest_bp = Blueprint('guest', __name__)
 
@@ -67,3 +70,38 @@ def space_board_passes():
 @guest_bp.route('/space/moon')
 def space_board_moon():
     return jsonify(now=sp.moon_now(), windows=sp.moon_windows(3, 10.0))
+
+
+# ── AI Library (Phase 3, source-grounded chat — Kiwix + content_index retrieval) ──
+
+@guest_bp.route('/librarian')
+def librarian_page():
+    return render_template('guest/librarian.html')
+
+@guest_bp.route('/librarian/chat', methods=['POST'])
+def librarian_chat():
+    d = request.json or {}
+    message = d.get('message', '').strip()
+    if not message:
+        return jsonify(error='Missing message'), 400
+    prompt, sources = lib.build_context(message, tier='guest')
+    try:
+        r = requests.post(LLM_URL, json={
+            'model': LLM_MODEL,
+            'messages': [{'role': 'user', 'content': prompt}],
+            'stream': False,
+        }, timeout=300)
+        r.raise_for_status()
+        answer = r.json()['choices'][0]['message']['content']
+    except requests.exceptions.Timeout:
+        return jsonify(error='The Library took too long to answer — try a shorter question.'), 504
+    except (requests.exceptions.RequestException, KeyError, IndexError):
+        return jsonify(error='The Library is unavailable right now.'), 502
+    return jsonify(answer=answer, sources=sources)
+
+@guest_bp.route('/librarian/open/<int:content_id>')
+def librarian_open(content_id):
+    item = lib.get_content_by_id(content_id, tier='guest')
+    if not item:
+        abort(404)
+    return redirect(item['redirect']) if 'redirect' in item else send_file(item['file_path'])

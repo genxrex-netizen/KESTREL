@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Library</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0d1117;color:#e6edf3;font-family:monospace;font-size:14px;padding:16px}
+h1{font-size:18px;color:#58a6ff;margin-bottom:4px}
+.sub{color:#8b949e;font-size:12px;margin-bottom:12px}
+.panel{background:#161b22;border:1px solid #30363d;border-radius:6px;padding:16px;margin-bottom:12px}
+button{background:#238636;border:none;color:#fff;padding:8px 16px;border-radius:4px;cursor:pointer;font-family:monospace;font-size:13px}
+button:hover{background:#2ea043}
+button:disabled{background:#30363d;color:#8b949e;cursor:default}
+textarea{width:100%;background:#0d1117;border:1px solid #30363d;color:#e6edf3;padding:8px;border-radius:4px;font-family:monospace;font-size:13px;resize:vertical;min-height:60px}
+#answer{white-space:pre-wrap;color:#c9d1d9;font-size:13px;line-height:1.5;margin-top:10px}
+#status{color:#8b949e;font-size:12px;margin-top:8px}
+#sources{margin-top:10px}
+.chip{display:inline-block;background:#0d1117;border:1px solid #30363d;color:#8b949e;border-radius:12px;padding:3px 10px;font-size:11px;margin:2px 4px 2px 0;text-decoration:none}
+.chip:hover{border-color:#58a6ff;color:#58a6ff}
+</style>
+</head>
+<body>
+<h1>AI Library</h1>
+<div class="sub">Offline reference assistant — local model, no internet required. A single answer can take a minute or more; that's normal for hardware this size, not a fault.</div>
+
+<div class="panel">
+  <label style="color:#8b949e;font-size:12px">Ask a question</label>
+  <textarea id="q" placeholder="e.g. how do I splice this antenna feedline?"></textarea>
+  <div style="margin-top:8px"><button id="ask-btn">Ask</button></div>
+  <div id="status"></div>
+  <div id="answer"></div>
+  <div id="sources"></div>
+</div>
+
+<p style="color:#8b949e;font-size:11px"><a href="/t/" style="color:#58a6ff">&larr; Back to Trusted portal</a></p>
+
+<script>
+function escHtml(s){ return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+let timer = null;
+document.getElementById('ask-btn').onclick = async () => {
+  const q = document.getElementById('q').value.trim();
+  if (!q) return;
+  const askBtn = document.getElementById('ask-btn');
+  const statusEl = document.getElementById('status');
+  const answerEl = document.getElementById('answer');
+  const sourcesEl = document.getElementById('sources');
+  askBtn.disabled = true;
+  answerEl.textContent = '';
+  sourcesEl.innerHTML = '';
+  let elapsed = 0;
+  statusEl.textContent = 'Thinking... (0s — this can take a minute or more, it is not stuck)';
+  timer = setInterval(() => {
+    elapsed++;
+    statusEl.textContent = `Thinking... (${elapsed}s — this can take a minute or more, it is not stuck)`;
+  }, 1000);
+  try {
+    const r = await fetch('/t/librarian/chat', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({message: q})
+    });
+    const j = await r.json();
+    clearInterval(timer);
+    if (!r.ok) {
+      statusEl.textContent = j.error || 'The Library is unavailable right now.';
+    } else {
+      statusEl.textContent = '';
+      answerEl.textContent = j.answer || '(no answer)';
+      const seen = new Set();
+      const uniqSources = (j.sources || []).filter(s => {
+        const key = s.kind + ':' + (s.id ?? s.path);
+        if (seen.has(key)) return false;
+        seen.add(key); return true;
+      });
+      sourcesEl.innerHTML = uniqSources.length
+        ? 'Sources: ' + uniqSources.map(s => {
+            const href = s.kind === 'kiwix' ? s.path : `/t/librarian/open/${s.id}`;
+            return `<a class="chip" href="${href}" target="_blank" rel="noopener">${escHtml(s.label)}</a>`;
+          }).join('')
+        : '';
+    }
+  } catch (e) {
+    clearInterval(timer);
+    statusEl.textContent = 'Could not reach the Library — check the connection and try again.';
+  } finally {
+    askBtn.disabled = false;
+  }
+};
+</script>
+</body>
+</html>

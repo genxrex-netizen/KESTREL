@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Library</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0d1117;color:#e6edf3;font-family:monospace;font-size:14px;padding:16px}
+h1{font-size:18px;color:#58a6ff;margin-bottom:4px}
+.sub{color:#8b949e;font-size:12px;margin-bottom:12px}
+.panel{background:#161b22;border:1px solid #30363d;border-radius:6px;padding:16px;margin-bottom:12px}
+.badge{display:inline-block;background:#0d1117;border:1px solid #30363d;color:#8b949e;border-radius:4px;padding:2px 8px;font-size:11px;margin-right:6px;margin-bottom:6px}
+ul{margin:8px 0 0 18px;color:#c9d1d9;font-size:12px;line-height:1.6}
+button{background:#238636;border:none;color:#fff;padding:8px 16px;border-radius:4px;cursor:pointer;font-family:monospace;font-size:13px}
+button:hover{background:#2ea043}
+button:disabled{background:#30363d;color:#8b949e;cursor:default}
+textarea{width:100%;background:#0d1117;border:1px solid #30363d;color:#e6edf3;padding:8px;border-radius:4px;font-family:monospace;font-size:13px;resize:vertical;min-height:60px}
+#answer{white-space:pre-wrap;color:#c9d1d9;font-size:13px;line-height:1.5;margin-top:10px}
+#status{color:#8b949e;font-size:12px;margin-top:8px}
+#sources{margin-top:10px}
+.chip{display:inline-block;background:#0d1117;border:1px solid #30363d;color:#8b949e;border-radius:12px;padding:3px 10px;font-size:11px;margin:2px 4px 2px 0;text-decoration:none}
+.chip:hover{border-color:#58a6ff;color:#58a6ff}
+#chat-panel{display:none}
+</style>
+</head>
+<body>
+<h1>AI Library</h1>
+<div class="sub">Offline reference assistant — no internet, no cloud, ever</div>
+
+<div class="panel" id="intro-panel">
+  <p><strong>This AI runs entirely on this box.</strong> There is no internet connection here and no cloud server anywhere behind it — it's a small language model running on this box's own onboard NPU. Your questions never leave this room.</p>
+  <p style="margin-top:10px"><strong>It is not going to feel like ChatGPT or Google.</strong> A single answer can take a minute or more, sometimes longer. That's expected, not broken — there's no datacenter doing the work, just the hardware sitting in this room.</p>
+  <p style="margin-top:10px"><strong>What it does have is real depth.</strong> Gigabytes of offline reference material to draw on, searchable with zero internet:</p>
+  <div style="margin-top:8px">
+    <span class="badge">Emergency medicine (WikEM)</span>
+    <span class="badge">General medicine</span>
+    <span class="badge">Repair guides (iFixit)</span>
+    <span class="badge">Wikipedia</span>
+    <span class="badge">Wikibooks</span>
+    <span class="badge">Ham radio Q&amp;A</span>
+    <span class="badge">Electronics &amp; DIY</span>
+    <span class="badge">Gardening</span>
+    <span class="badge">Project Gutenberg</span>
+  </div>
+  <p style="margin-top:12px;color:#8b949e;font-size:12px">Ask one question at a time and be patient with the wait — it's thinking on hardware that fits in a backpack, not a server farm.</p>
+  <button id="enter-btn" style="margin-top:14px">Enter the Library</button>
+</div>
+
+<div class="panel" id="chat-panel">
+  <label style="color:#8b949e;font-size:12px">Ask a question</label>
+  <textarea id="q" placeholder="e.g. how do I treat a sprained ankle in the field?"></textarea>
+  <div style="margin-top:8px"><button id="ask-btn">Ask</button></div>
+  <div id="status"></div>
+  <div id="answer"></div>
+  <div id="sources"></div>
+</div>
+
+<script>
+document.getElementById('enter-btn').onclick = () => {
+  document.getElementById('intro-panel').style.display = 'none';
+  document.getElementById('chat-panel').style.display = 'block';
+};
+
+function escHtml(s){ return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+let timer = null;
+document.getElementById('ask-btn').onclick = async () => {
+  const q = document.getElementById('q').value.trim();
+  if (!q) return;
+  const askBtn = document.getElementById('ask-btn');
+  const statusEl = document.getElementById('status');
+  const answerEl = document.getElementById('answer');
+  const sourcesEl = document.getElementById('sources');
+  askBtn.disabled = true;
+  answerEl.textContent = '';
+  sourcesEl.innerHTML = '';
+  let elapsed = 0;
+  statusEl.textContent = 'Thinking... (0s — this can take a minute or more, it is not stuck)';
+  timer = setInterval(() => {
+    elapsed++;
+    statusEl.textContent = `Thinking... (${elapsed}s — this can take a minute or more, it is not stuck)`;
+  }, 1000);
+  try {
+    const r = await fetch('/g/librarian/chat', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({message: q})
+    });
+    const j = await r.json();
+    clearInterval(timer);
+    if (!r.ok) {
+      statusEl.textContent = j.error || 'The Library is unavailable right now.';
+    } else {
+      statusEl.textContent = '';
+      answerEl.textContent = j.answer || '(no answer)';
+      const seen = new Set();
+      const uniqSources = (j.sources || []).filter(s => {
+        const key = s.kind + ':' + (s.id ?? s.path);
+        if (seen.has(key)) return false;
+        seen.add(key); return true;
+      });
+      sourcesEl.innerHTML = uniqSources.length
+        ? 'Sources: ' + uniqSources.map(s => {
+            const href = s.kind === 'kiwix' ? s.path : `/g/librarian/open/${s.id}`;
+            return `<a class="chip" href="${href}" target="_blank" rel="noopener">${escHtml(s.label)}</a>`;
+          }).join('')
+        : '';
+    }
+  } catch (e) {
+    clearInterval(timer);
+    statusEl.textContent = 'Could not reach the Library — check the connection and try again.';
+  } finally {
+    askBtn.disabled = false;
+  }
+};
+</script>
+</body>
+</html>

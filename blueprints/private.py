@@ -1,11 +1,12 @@
 import struct, socket, threading, time
 import re, subprocess, logging
 import requests
-from flask import Blueprint, request, jsonify, render_template, Response
+from flask import Blueprint, request, jsonify, render_template, Response, abort, redirect, send_file
 
 import fieldday as fd
 import emcomm as ec
 import spacecomms as sp
+import librarian as lib
 from extensions import socketio
 from config import MYCALL, KISS_HOST, KISS_PORT, LLM_URL, LLM_MODEL, MESH_PORT
 
@@ -165,12 +166,28 @@ def llm():
     prompt = d.get('prompt', '').strip()
     if not prompt:
         return jsonify(error='Missing prompt'), 400
-    r = requests.post(LLM_URL, json={
-        'model': LLM_MODEL,
-        'messages': [{'role': 'user', 'content': prompt}],
-        'stream': False,
-    }, timeout=120)
-    return jsonify(r.json())
+    context_prompt, sources = lib.build_context(prompt, tier='private')
+    try:
+        r = requests.post(LLM_URL, json={
+            'model': LLM_MODEL,
+            'messages': [{'role': 'user', 'content': context_prompt}],
+            'stream': False,
+        }, timeout=300)
+        r.raise_for_status()
+    except requests.exceptions.Timeout:
+        return jsonify(error='The Library took too long to answer — try a shorter question.'), 504
+    except requests.exceptions.RequestException:
+        return jsonify(error='The Library is unavailable right now.'), 502
+    body = r.json()
+    body['sources'] = sources
+    return jsonify(body)
+
+@private_bp.route('/librarian/open/<int:content_id>')
+def librarian_open(content_id):
+    item = lib.get_content_by_id(content_id, tier='private')
+    if not item:
+        abort(404)
+    return redirect(item['redirect']) if 'redirect' in item else send_file(item['file_path'])
 
 @private_bp.route('/mesh/send', methods=['POST'])
 def mesh_send():

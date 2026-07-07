@@ -25,6 +25,9 @@ label{color:#8b949e;font-size:12px}
 button.btn{background:#238636;border:none;color:#fff;padding:6px 14px;border-radius:4px;cursor:pointer;font-family:monospace;margin-top:8px}
 button.btn:hover{background:#2ea043}
 #llm-out,#cs-out{background:#0d1117;border:1px solid #30363d;border-radius:4px;padding:8px;min-height:80px;white-space:pre-wrap;margin-top:8px;font-size:12px;color:#adbac7}
+#llm-sources{margin-top:8px}
+.chip{display:inline-block;background:#0d1117;border:1px solid #30363d;color:#8b949e;border-radius:12px;padding:3px 10px;font-size:11px;margin:2px 4px 2px 0;text-decoration:none}
+.chip:hover{border-color:#58a6ff;color:#58a6ff}
 .row{display:flex;gap:8px}
 .row>*{flex:1}
 #status-table{width:100%;border-collapse:collapse}
@@ -89,6 +92,7 @@ button.btn:hover{background:#2ea043}
     <button class="btn" onclick="askLlm()">Ask</button>
     <span id="llm-status" style="margin-left:12px;font-size:12px;color:#8b949e"></span>
     <div id="llm-out"></div>
+    <div id="llm-sources"></div>
   </div>
 </div>
 

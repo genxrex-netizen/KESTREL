@@ -1,10 +1,13 @@
-from flask import Blueprint, request, redirect, url_for, abort, render_template, session, jsonify
+import requests
+from flask import Blueprint, request, redirect, url_for, abort, render_template, session, jsonify, send_file
 
 import fieldday as fd
 import emcomm as ec
 import spacecomms as sp
+import librarian as lib
 from models import db, now
 from extensions import app_state, socketio
+from config import LLM_URL, LLM_MODEL
 
 trusted_bp = Blueprint('trusted', __name__)
 
@@ -129,3 +132,38 @@ def space_tactical_moon():
 @trusted_bp.route('/space/summary')
 def space_tactical_summary():
     return jsonify(sp.summary())
+
+
+# ── AI Library (Phase 3, source-grounded chat — Kiwix + content_index retrieval) ──
+
+@trusted_bp.route('/librarian')
+def librarian_page():
+    return render_template('trusted/librarian.html')
+
+@trusted_bp.route('/librarian/chat', methods=['POST'])
+def librarian_chat():
+    d = request.json or {}
+    message = d.get('message', '').strip()
+    if not message:
+        return jsonify(error='Missing message'), 400
+    prompt, sources = lib.build_context(message, tier='trusted')
+    try:
+        r = requests.post(LLM_URL, json={
+            'model': LLM_MODEL,
+            'messages': [{'role': 'user', 'content': prompt}],
+            'stream': False,
+        }, timeout=300)
+        r.raise_for_status()
+        answer = r.json()['choices'][0]['message']['content']
+    except requests.exceptions.Timeout:
+        return jsonify(error='The Library took too long to answer — try a shorter question.'), 504
+    except (requests.exceptions.RequestException, KeyError, IndexError):
+        return jsonify(error='The Library is unavailable right now.'), 502
+    return jsonify(answer=answer, sources=sources)
+
+@trusted_bp.route('/librarian/open/<int:content_id>')
+def librarian_open(content_id):
+    item = lib.get_content_by_id(content_id, tier='trusted')
+    if not item:
+        abort(404)
+    return redirect(item['redirect']) if 'redirect' in item else send_file(item['file_path'])
