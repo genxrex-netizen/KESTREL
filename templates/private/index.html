@@ -56,6 +56,7 @@ button.btn:hover{background:#2ea043}
   <nav>
     <button class="active" onclick="tab('aprs',this)">APRS</button>
     <button onclick="tab('llm',this)">LLM</button>
+    <button onclick="tab('weather',this)">Weather</button>
     <button onclick="tab('callsign',this)">Callsign</button>
     <button onclick="tab('mesh',this)">Mesh</button>
     <button onclick="tab('status',this)">Status</button>
@@ -93,6 +94,33 @@ button.btn:hover{background:#2ea043}
     <span id="llm-status" style="margin-left:12px;font-size:12px;color:#8b949e"></span>
     <div id="llm-out"></div>
     <div id="llm-sources"></div>
+  </div>
+</div>
+
+<!-- Weather tab -->
+<div id="tab-weather" class="tab">
+  <div class="panel">
+    <div style="color:#8b949e;font-size:12px;margin-bottom:8px">Send APRS WX beacon (positionless report)</div>
+    <div style="color:#8b949e;font-size:11px;margin-bottom:8px">No live sensors wired up yet (Phase 6) — leave a field blank to omit it from the packet. Wind dir/speed/temp are sent as unknown ("...") when blank; the rest are left out entirely.</div>
+    <div class="row">
+      <div><label>Wind dir (deg)</label><input id="wx-dir" placeholder="180"></div>
+      <div><label>Wind speed (mph)</label><input id="wx-speed" placeholder="8"></div>
+      <div><label>Gust (mph)</label><input id="wx-gust" placeholder="15"></div>
+      <div><label>Temp (°F)</label><input id="wx-temp" placeholder="82"></div>
+    </div>
+    <div class="row">
+      <div><label>Rain 1h (in)</label><input id="wx-rain1h" placeholder="0.10"></div>
+      <div><label>Rain 24h (in)</label><input id="wx-rain24h" placeholder="0.50"></div>
+      <div><label>Rain since midnight (in)</label><input id="wx-rainmid" placeholder="0.30"></div>
+      <div><label>Humidity (%)</label><input id="wx-humidity" placeholder="65"></div>
+    </div>
+    <div class="row">
+      <div><label>Pressure (mb/hPa)</label><input id="wx-pressure" placeholder="1013.2"></div>
+      <div style="flex:2"><label>Comment (optional)</label><input id="wx-comment" placeholder="GoBox"></div>
+    </div>
+    <button class="btn" onclick="sendWx()">Transmit WX beacon</button>
+    <span id="wx-result" style="margin-left:12px;font-size:12px;color:#8b949e"></span>
+    <div id="wx-info" style="background:#0d1117;border:1px solid #30363d;border-radius:4px;padding:8px;margin-top:8px;font-size:12px;color:#adbac7"></div>
   </div>
 </div>
 

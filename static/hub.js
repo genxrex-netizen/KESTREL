@@ -77,6 +77,27 @@ async function sendAprs(){
   if(j.ok) document.getElementById('aprs-msg').value='';
 }
 
+function _wxNum(id){
+  const v = document.getElementById(id).value.trim();
+  return v === '' ? null : Number(v);
+}
+
+async function sendWx(){
+  const res = document.getElementById('wx-result');
+  const infoEl = document.getElementById('wx-info');
+  const body = {
+    wind_dir: _wxNum('wx-dir'), wind_speed: _wxNum('wx-speed'), gust: _wxNum('wx-gust'),
+    temp_f: _wxNum('wx-temp'), rain_1h: _wxNum('wx-rain1h'), rain_24h: _wxNum('wx-rain24h'),
+    rain_midnight: _wxNum('wx-rainmid'), humidity: _wxNum('wx-humidity'),
+    pressure_mb: _wxNum('wx-pressure'), comment: document.getElementById('wx-comment').value.trim(),
+  };
+  res.textContent='Sending…';
+  const r = await fetch('/wx/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const j = await r.json();
+  res.textContent = j.ok ? 'Sent ✓' : (j.error||'Error');
+  infoEl.textContent = j.info || '';
+}
+
 async function askLlm(){
   const prompt = document.getElementById('llm-prompt').value.trim();
   const out    = document.getElementById('llm-out');

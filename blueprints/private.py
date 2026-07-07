@@ -142,6 +142,44 @@ def kiss_send(frame_bytes):
 def aprs_msg_info(src, dst, msg, num=1):
     return f':{dst.upper()[:9].ljust(9)}:{msg}{{{num:03d}}}'
 
+# ── Weather (Phase 4) ────────────────────────────────────────────────────
+
+def _wx_field(v):
+    return '...' if v is None else f'{int(round(v)):03d}'
+
+def _wx_temp(v):
+    if v is None:
+        return '...'
+    v = int(round(v))
+    return f'{v:03d}' if v >= 0 else f'-{abs(v):02d}'
+
+def aprs_wx_info(wind_dir=None, wind_speed=None, gust=None, temp_f=None,
+                  rain_1h=None, rain_24h=None, rain_midnight=None,
+                  humidity=None, pressure_mb=None, comment=''):
+    """APRS positionless weather report (APRS101 ch.12): _DDHHMM + wind/temp/rain/etc.
+    Wind dir/speed/temp are always present per spec (dots if unknown); the rest
+    are real-world-optional fields, omitted entirely when not available rather
+    than dot-filled — matches common encoder behavior (aprx/Xastir) and keeps
+    the packet parseable by aprslib, which chokes on some dotted optional fields.
+    """
+    info = f'_{time.strftime("%d%H%M", time.gmtime())}{_wx_field(wind_dir)}/{_wx_field(wind_speed)}'
+    if gust is not None:
+        info += f'g{_wx_field(gust)}'
+    info += f't{_wx_temp(temp_f)}'
+    if rain_1h is not None:
+        info += f'r{_wx_field(rain_1h * 100)}'
+    if rain_24h is not None:
+        info += f'p{_wx_field(rain_24h * 100)}'
+    if rain_midnight is not None:
+        info += f'P{_wx_field(rain_midnight * 100)}'
+    if humidity is not None:
+        info += f'h{0 if round(humidity) >= 100 else round(humidity):02d}'
+    if pressure_mb is not None:
+        info += f'b{round(pressure_mb * 10):05d}'
+    if comment:
+        info += comment
+    return info
+
 # ── Routes ────────────────────────────────────────────────────────────────
 
 @private_bp.route('/')
@@ -159,6 +197,19 @@ def send_aprs():
     frame = build_ax25_ui(MYCALL, 'APRS', info, via=['WIDE1-1', 'WIDE2-1'])
     kiss_send(frame)
     return jsonify(ok=True)
+
+@private_bp.route('/wx/send', methods=['POST'])
+def send_wx():
+    d = request.json or {}
+    info = aprs_wx_info(
+        wind_dir=d.get('wind_dir'), wind_speed=d.get('wind_speed'), gust=d.get('gust'),
+        temp_f=d.get('temp_f'), rain_1h=d.get('rain_1h'), rain_24h=d.get('rain_24h'),
+        rain_midnight=d.get('rain_midnight'), humidity=d.get('humidity'),
+        pressure_mb=d.get('pressure_mb'), comment=(d.get('comment') or '').strip(),
+    )
+    frame = build_ax25_ui(MYCALL, 'APRS', info, via=['WIDE1-1', 'WIDE2-1'])
+    kiss_send(frame)
+    return jsonify(ok=True, info=info)
 
 @private_bp.route('/llm', methods=['POST'])
 def llm():
