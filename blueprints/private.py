@@ -48,6 +48,11 @@ def agw_monitor():
                 m = _PKT_RE.match(line.strip())
                 if m:
                     call_from, call_to, info = m.group(1), m.group(2), m.group(3)
+                    if call_from.upper() != MYCALL.upper():
+                        wx_fields = wx.parse_aprs_wx(info.strip())
+                        if wx_fields:
+                            wx.log_reading(**wx_fields, source='aprs', source_id=call_from.upper(),
+                                            tier=2, logged_by='aprs-rx')
                     socketio.emit('aprs', {
                         'from': call_from,
                         'to':   call_to,

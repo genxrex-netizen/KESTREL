@@ -14,6 +14,12 @@ def get_db():
 db = get_db()
 
 
+def _ensure_column(table, col, decl):
+    cols = [r[1] for r in db.execute(f"PRAGMA table_info({table})").fetchall()]
+    if col not in cols:
+        db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
+
+
 def init_db():
     db.execute("""
         CREATE TABLE IF NOT EXISTS trusted_codes (
@@ -131,6 +137,11 @@ def init_db():
         )
     """)
     db.execute("CREATE INDEX IF NOT EXISTS idx_wx_reading_ts ON wx_reading (ts)")
+    # source_id (callsign/sensor id) + tier (trust tier, 0=official..3=derived) added
+    # post-launch to fold in the recovered pre-crash multi-source design — ALTER TABLE
+    # since the table already exists in production with rows in it.
+    _ensure_column("wx_reading", "source_id", "TEXT")
+    _ensure_column("wx_reading", "tier", "INTEGER")
     db.execute("""
         CREATE TABLE IF NOT EXISTS wx_hourly (
             hour_ts TEXT PRIMARY KEY,

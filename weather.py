@@ -1,13 +1,20 @@
 """Sensor history DB + offline forecast (Phase 4).
 
-No live sensors are wired up yet (Phase 6) — every reading currently comes
-from the manual entry form behind the APRS WX beacon (`/wx/send`), which
-calls log_reading() below. The schema and rollup logic are written to
-already match the eventual live-sensor shape (raw feed -> hourly rollup),
-so nothing here needs to change once real hardware starts posting readings.
+Readings come from two places right now: the manual entry form behind the
+APRS WX beacon (`/wx/send`, source='manual'), and real incoming APRS weather
+packets overheard on the air (parse_aprs_wx(), source='aprs') — no live local
+sensor is wired up yet (Phase 6).
 
 Retention: raw readings kept 90 days, hourly aggregates kept forever.
+
+`tier` follows the trust-tier scheme from the recovered pre-crash multi-source
+design (see GoBox-Redesign-Master.md Phase 4 breakout): 0=official product,
+1=own calibrated instrument, 2=third-party OTA sensor, 3=derived/experimental.
+Only tier 2 (aprs) is populated so far — manual entries are left tier=None
+(they're an operator standing in for a not-yet-built local instrument, not a
+real sensor reading, so no tier claim is made either way).
 """
+import re
 from datetime import datetime, timedelta
 
 from models import db, now
@@ -58,17 +65,64 @@ def _maybe_purge():
 
 def log_reading(wind_dir=None, wind_speed=None, gust=None, temp_f=None,
                  rain_1h=None, rain_24h=None, rain_midnight=None,
-                 humidity=None, pressure_mb=None, source='manual', logged_by='private'):
+                 humidity=None, pressure_mb=None, source='manual', source_id=None,
+                 tier=None, logged_by='private'):
     ts = now()
     db.execute(
         "INSERT INTO wx_reading (ts, temp_f, humidity, pressure_mb, wind_dir, wind_speed, "
-        "gust, rain_1h, rain_24h, rain_midnight, source, logged_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        "gust, rain_1h, rain_24h, rain_midnight, source, source_id, tier, logged_by) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (ts, temp_f, humidity, pressure_mb, wind_dir, wind_speed, gust,
-         rain_1h, rain_24h, rain_midnight, source, logged_by),
+         rain_1h, rain_24h, rain_midnight, source, source_id, tier, logged_by),
     )
     db.commit()
     _rollup_hour(_hour_bucket(datetime.fromisoformat(ts)))
     _maybe_purge()
+
+
+# ── Incoming APRS WX packet parsing ─────────────────────────────────────────
+# Decodes the positionless weather report format (APRS101 ch.12, `_` data
+# type) that aprs_wx_info() in blueprints/private.py emits — the inverse of
+# that encoder. Complete-format reports (position + weather, `!`/`=` data
+# type) are deliberately NOT handled: a moving station's course/speed field
+# is textually identical to wind dir/speed, and telling them apart requires
+# parsing the position block's symbol code (only `_` means weather). Until
+# that's built, guessing would risk storing another station's course/speed
+# as if it were wind data.
+
+_WX_POSITIONLESS_RE = re.compile(
+    r'^_\d{6}'                             # DDHHMM timestamp
+    r'(\d{3}|\.\.\.)/(\d{3}|\.\.\.)'       # wind dir / speed
+    r'(?:g(\d{3}))?'                       # gust
+    r'(?:t(-\d{2}|\d{3}))?'                # temp F
+    r'(?:r(\d{3}))?'                       # rain 1h (hundredths in)
+    r'(?:p(\d{3}))?'                       # rain 24h (hundredths in)
+    r'(?:P(\d{3}))?'                       # rain since midnight (hundredths in)
+    r'(?:h(\d{2}))?'                       # humidity (00 == 100% per spec)
+    r'(?:b(\d{5}))?'                       # pressure, tenths of mb
+)
+
+
+def _undot(s):
+    return None if s in (None, '...') else int(s)
+
+
+def parse_aprs_wx(info):
+    m = _WX_POSITIONLESS_RE.match(info)
+    if not m:
+        return None
+    wdir, wspd, gust, temp, r1, r24, rmid, hum, pres = m.groups()
+    return {
+        'wind_dir': _undot(wdir),
+        'wind_speed': _undot(wspd),
+        'gust': _undot(gust),
+        'temp_f': _undot(temp),
+        'rain_1h': (int(r1) / 100.0) if r1 else None,
+        'rain_24h': (int(r24) / 100.0) if r24 else None,
+        'rain_midnight': (int(rmid) / 100.0) if rmid else None,
+        'humidity': (100 if hum == '00' else int(hum)) if hum else None,
+        'pressure_mb': (int(pres) / 10.0) if pres else None,
+    }
 
 
 def list_readings(limit=20):
@@ -85,6 +139,17 @@ def hourly_history(hours=72):
 # ── Pressure tendency (3hr delta classification) ───────────────────────────
 # Bands follow the standard maritime/METAR 3-hour barometric tendency
 # convention (WMO code 0200-ish, in mb/hPa per 3 hours).
+#
+# Both this and forecast() below restrict themselves to "our own station"
+# readings (tier NULL/manual or tier<=1) and deliberately exclude tier>=2
+# (third-party aprs stations overheard on the air). A neighbor's barometer
+# reading is real data worth keeping in wx_reading for area-context display,
+# but averaging a random station's (possibly differently-calibrated, possibly
+# different-altitude) pressure into *our* forecast would silently corrupt it —
+# same "official/local beats sensor-inference-from-elsewhere" trust principle
+# the recovered pre-crash design calls for.
+
+_LOCAL_TIER_FILTER = "(tier IS NULL OR tier <= 1)"
 
 def _classify_trend(delta_3h_mb):
     if delta_3h_mb > 6.0:
@@ -100,15 +165,16 @@ def _classify_trend(delta_3h_mb):
 
 def pressure_trend_3h():
     latest = db.execute(
-        "SELECT ts, pressure_mb FROM wx_reading WHERE pressure_mb IS NOT NULL ORDER BY ts DESC LIMIT 1"
+        f"SELECT ts, pressure_mb FROM wx_reading WHERE pressure_mb IS NOT NULL AND {_LOCAL_TIER_FILTER} "
+        "ORDER BY ts DESC LIMIT 1"
     ).fetchone()
     if not latest:
         return None
     latest_dt = datetime.fromisoformat(latest["ts"])
     cutoff = (latest_dt - timedelta(hours=3)).isoformat()
     past = db.execute(
-        "SELECT ts, pressure_mb FROM wx_reading WHERE pressure_mb IS NOT NULL AND ts <= ? "
-        "ORDER BY ts DESC LIMIT 1",
+        f"SELECT ts, pressure_mb FROM wx_reading WHERE pressure_mb IS NOT NULL AND {_LOCAL_TIER_FILTER} "
+        "AND ts <= ? ORDER BY ts DESC LIMIT 1",
         (cutoff,),
     ).fetchone()
     if not past:
@@ -191,7 +257,8 @@ def forecast():
     if trend['delta_3h_mb'] is None:
         return {'available': False, 'reason': 'Need a reading from ~3 hours ago to compute a trend — check back after logging more.'}
     latest = db.execute(
-        "SELECT * FROM wx_reading WHERE pressure_mb IS NOT NULL ORDER BY ts DESC LIMIT 1"
+        f"SELECT * FROM wx_reading WHERE pressure_mb IS NOT NULL AND {_LOCAL_TIER_FILTER} "
+        "ORDER BY ts DESC LIMIT 1"
     ).fetchone()
     month = datetime.fromisoformat(latest["ts"]).month
     code = zambretti_code(latest["pressure_mb"], month, latest["wind_dir"], trend['delta_3h_mb'] / 3.0)
