@@ -5,83 +5,52 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>KO4KKS Hub</title>
 <script src="/static/socket.io.js"></script>
-<style>
-*{box-sizing:border-box;margin:0;padding:0}
-body{background:#0d1117;color:#e6edf3;font-family:monospace;font-size:14px}
-header{background:#161b22;border-bottom:1px solid #30363d;padding:10px 16px;display:flex;align-items:center;gap:16px}
-header h1{font-size:16px;color:#58a6ff}
-nav button{background:none;border:none;color:#8b949e;cursor:pointer;padding:6px 12px;font-family:monospace;font-size:13px;border-bottom:2px solid transparent}
-nav button.active{color:#e6edf3;border-color:#58a6ff}
-.tab{display:none;padding:16px}
-.tab.active{display:block}
-.panel{background:#161b22;border:1px solid #30363d;border-radius:6px;padding:12px;margin-bottom:12px}
-#aprs-feed{height:360px;overflow-y:auto;font-size:12px;line-height:1.6}
-.pkt{border-bottom:1px solid #21262d;padding:3px 0}
-.pkt .ts{color:#8b949e;margin-right:8px}
-.pkt .call{color:#58a6ff}
-.pkt .data{color:#adbac7}
-input,textarea{width:100%;background:#0d1117;border:1px solid #30363d;color:#e6edf3;padding:6px 8px;border-radius:4px;font-family:monospace;font-size:13px;margin-top:4px}
-label{color:#8b949e;font-size:12px}
-button.btn{background:#238636;border:none;color:#fff;padding:6px 14px;border-radius:4px;cursor:pointer;font-family:monospace;margin-top:8px}
-button.btn:hover{background:#2ea043}
-#llm-out,#cs-out{background:#0d1117;border:1px solid #30363d;border-radius:4px;padding:8px;min-height:80px;white-space:pre-wrap;margin-top:8px;font-size:12px;color:#adbac7}
-#llm-sources{margin-top:8px}
-.chip{display:inline-block;background:#0d1117;border:1px solid #30363d;color:#8b949e;border-radius:12px;padding:3px 10px;font-size:11px;margin:2px 4px 2px 0;text-decoration:none}
-.chip:hover{border-color:#58a6ff;color:#58a6ff}
-.row{display:flex;gap:8px}
-.row>*{flex:1}
-#status-table{width:100%;border-collapse:collapse}
-#status-table td,#status-table th{padding:6px 10px;border-bottom:1px solid #21262d;text-align:left}
-#status-table th{color:#8b949e;font-weight:normal}
-.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
-.dot.ok{background:#3fb950}.dot.err{background:#f85149}
-#fd-table{width:100%;border-collapse:collapse;font-size:12px}
-#fd-table td,#fd-table th{padding:6px 10px;border-bottom:1px solid #21262d;text-align:left}
-#fd-table th{color:#8b949e;font-weight:normal}
-#fd-table tr.dupe{opacity:.5;text-decoration:line-through}
-.mode-btn.active{background:#1f6feb;color:#fff}
-#ec-log-table,#ec-msg-table{width:100%;border-collapse:collapse;font-size:12px}
-#ec-log-table td,#ec-log-table th,#ec-msg-table td,#ec-msg-table th{padding:6px 10px;border-bottom:1px solid #21262d;text-align:left}
-#ec-log-table th,#ec-msg-table th{color:#8b949e;font-weight:normal}
-.status-badge{padding:2px 6px;border-radius:3px;font-size:11px}
-.status-badge.sent{background:#3d3d1f;color:#d4c95e}
-.status-badge.received{background:#1f3d3d;color:#5ecdd4}
-.status-badge.delivered{background:#1f3d24;color:#5ed47a}
-.status-btn{background:#21262d;font-size:11px;padding:2px 6px;margin:0 2px 0 0}
-</style>
+<link rel="stylesheet" href="/static/gobox.css">
 </head>
-<body>
+<body data-tier="private">
 <header>
-  <h1>KO4KKS Hub</h1>
-  <nav>
-    <button class="active" onclick="tab('aprs',this)">APRS</button>
-    <button onclick="tab('llm',this)">LLM</button>
-    <button onclick="tab('weather',this)">Weather</button>
-    <button onclick="tab('callsign',this)">Callsign</button>
-    <button onclick="tab('mesh',this)">Mesh</button>
-    <button onclick="tab('status',this)">Status</button>
-    <button onclick="tab('activity',this)">Activity</button>
-  </nav>
-  <span id="agw-status" style="margin-left:auto;font-size:12px;color:#8b949e">● disconnected</span>
+  <div class="brand">
+    <h1>KO4KKS <span class="acc-text">GOBOX</span></h1>
+    <div class="tagline">EL98 · OFFLINE SERVER · FIELD OPS</div>
+  </div>
+  <div class="tier-switch" style="margin-left:auto">
+    <a class="tier-btn active" href="/">▮ PRIVATE OPS</a>
+    <a class="tier-btn" href="/t/">TRUSTED</a>
+    <a class="tier-btn" href="/g/">GUEST</a>
+  </div>
+  <span id="agw-status" class="mut">● disconnected</span>
 </header>
+
+<div class="app-shell">
+<nav class="nav-rail">
+  <button class="active" onclick="tab('aprs',this)">APRS</button>
+  <button onclick="tab('llm',this)">LLM</button>
+  <button onclick="tab('weather',this)">Weather</button>
+  <button onclick="tab('callsign',this)">Callsign</button>
+  <button onclick="tab('mesh',this)">Mesh</button>
+  <button onclick="tab('status',this)">Status</button>
+  <button onclick="tab('activity',this)">Activity</button>
+  <div class="nav-note">TX CONTROLS: THIS TIER ONLY</div>
+</nav>
+<main class="main">
 
 <!-- APRS tab -->
 <div id="tab-aprs" class="tab active">
   <div class="panel">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-      <span style="color:#8b949e;font-size:12px">Live packets</span>
-      <button class="btn" style="background:#21262d;font-size:11px;padding:3px 8px" onclick="document.getElementById('aprs-feed').innerHTML=''">Clear</button>
+      <span class="eyebrow" style="margin-bottom:0">Live packets</span>
+      <button class="btn" style="background:var(--chip);font-size:11px;padding:3px 8px" onclick="document.getElementById('aprs-feed').innerHTML=''">Clear</button>
     </div>
     <div id="aprs-feed"></div>
   </div>
   <div class="panel">
-    <div style="color:#8b949e;font-size:12px;margin-bottom:8px">Send APRS message</div>
+    <div class="eyebrow">Send APRS message</div>
     <div class="row">
       <div><label>To callsign</label><input id="aprs-to" placeholder="KO4KKS-9"></div>
       <div><label>Message</label><input id="aprs-msg" placeholder="Hello from GoBox"></div>
     </div>
     <button class="btn" onclick="sendAprs()">Transmit</button>
-    <span id="aprs-result" style="margin-left:12px;font-size:12px;color:#8b949e"></span>
+    <span id="aprs-result" style="margin-left:12px;font-size:12px;color:var(--mut)"></span>
   </div>
 </div>
 
@@ -91,7 +60,7 @@ button.btn:hover{background:#2ea043}
     <label>Prompt</label>
     <textarea id="llm-prompt" rows="4" placeholder="Ask anything…"></textarea>
     <button class="btn" onclick="askLlm()">Ask</button>
-    <span id="llm-status" style="margin-left:12px;font-size:12px;color:#8b949e"></span>
+    <span id="llm-status" style="margin-left:12px;font-size:12px;color:var(--mut)"></span>
     <div id="llm-out"></div>
     <div id="llm-sources"></div>
   </div>
@@ -100,8 +69,8 @@ button.btn:hover{background:#2ea043}
 <!-- Weather tab -->
 <div id="tab-weather" class="tab">
   <div class="panel">
-    <div style="color:#8b949e;font-size:12px;margin-bottom:8px">Send APRS WX beacon (positionless report)</div>
-    <div style="color:#8b949e;font-size:11px;margin-bottom:8px">No live sensors wired up yet (Phase 6) — leave a field blank to omit it from the packet. Wind dir/speed/temp are sent as unknown ("...") when blank; the rest are left out entirely.</div>
+    <div class="eyebrow">Send APRS WX beacon (positionless report)</div>
+    <div style="color:var(--mut);font-size:11px;margin-bottom:8px">No live sensors wired up yet (Phase 6) — leave a field blank to omit it from the packet. Wind dir/speed/temp are sent as unknown ("...") when blank; the rest are left out entirely.</div>
     <div class="row">
       <div><label>Wind dir (deg)</label><input id="wx-dir" placeholder="180"></div>
       <div><label>Wind speed (mph)</label><input id="wx-speed" placeholder="8"></div>
@@ -119,20 +88,20 @@ button.btn:hover{background:#2ea043}
       <div style="flex:2"><label>Comment (optional)</label><input id="wx-comment" placeholder="GoBox"></div>
     </div>
     <button class="btn" onclick="sendWx()">Transmit WX beacon</button>
-    <span id="wx-result" style="margin-left:12px;font-size:12px;color:#8b949e"></span>
-    <div id="wx-info" style="background:#0d1117;border:1px solid #30363d;border-radius:4px;padding:8px;margin-top:8px;font-size:12px;color:#adbac7"></div>
+    <span id="wx-result" style="margin-left:12px;font-size:12px;color:var(--mut)"></span>
+    <div id="wx-info" style="background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:8px;margin-top:8px;font-size:12px;color:var(--ink)"></div>
   </div>
   <div class="panel" style="margin-top:12px">
-    <div style="color:#8b949e;font-size:12px;margin-bottom:8px">Offline forecast (Zambretti + pressure tendency) — computed from logged readings, no internet needed</div>
-    <div id="wx-forecast" style="font-size:13px;color:#adbac7">Loading…</div>
+    <div class="eyebrow">Offline forecast (Zambretti + pressure tendency) — computed from logged readings, no internet needed</div>
+    <div id="wx-forecast" style="font-size:13px;color:var(--ink)">Loading…</div>
   </div>
   <div class="panel" style="margin-top:12px">
-    <div style="color:#8b949e;font-size:12px;margin-bottom:8px">Narrative (climatology + Zambretti fused via local LLM — Zambretti above remains the no-LLM fallback)</div>
-    <div id="wx-narrative" style="font-size:13px;color:#adbac7">Loading…</div>
+    <div class="eyebrow">Narrative (climatology + Zambretti fused via local LLM — Zambretti above remains the no-LLM fallback)</div>
+    <div id="wx-narrative" style="font-size:13px;color:var(--ink)">Loading…</div>
   </div>
   <div class="panel" style="margin-top:12px">
-    <div style="color:#8b949e;font-size:12px;margin-bottom:8px">Recent readings (last 20, raw kept 90 days / hourly aggregates forever)</div>
-    <div id="wx-readings" style="font-size:12px;color:#adbac7"></div>
+    <div class="eyebrow">Recent readings (last 20, raw kept 90 days / hourly aggregates forever)</div>
+    <div id="wx-readings" style="font-size:12px;color:var(--ink)"></div>
   </div>
 </div>
 
@@ -152,24 +121,24 @@ button.btn:hover{background:#2ea043}
 <div id="tab-mesh" class="tab">
   <div class="panel">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-      <span style="color:#8b949e;font-size:12px">Received messages</span>
-      <button class="btn" style="background:#21262d;font-size:11px;padding:3px 8px" onclick="document.getElementById('mesh-feed').innerHTML=''">Clear</button>
+      <span class="eyebrow" style="margin-bottom:0">Received messages</span>
+      <button class="btn" style="background:var(--chip);font-size:11px;padding:3px 8px" onclick="document.getElementById('mesh-feed').innerHTML=''">Clear</button>
     </div>
     <div id="mesh-feed" style="height:240px;overflow-y:auto;font-size:12px;line-height:1.6"></div>
   </div>
   <div class="panel">
-    <div style="color:#8b949e;font-size:12px;margin-bottom:8px">Send message</div>
+    <div class="eyebrow">Send message</div>
     <div class="row">
       <div><label>To (node ID or blank for broadcast)</label><input id="mesh-to" placeholder="!3a574a09 or leave blank"></div>
       <div><label>Message</label><input id="mesh-msg" placeholder="Hello mesh"></div>
     </div>
     <button class="btn" onclick="sendMesh()">Send</button>
-    <span id="mesh-result" style="margin-left:12px;font-size:12px;color:#8b949e"></span>
+    <span id="mesh-result" style="margin-left:12px;font-size:12px;color:var(--mut)"></span>
   </div>
   <div class="panel">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-      <span style="color:#8b949e;font-size:12px">Nodes</span>
-      <button class="btn" style="background:#21262d;font-size:11px;padding:3px 8px" onclick="loadNodes()">Refresh</button>
+      <span class="eyebrow" style="margin-bottom:0">Nodes</span>
+      <button class="btn" style="background:var(--chip);font-size:11px;padding:3px 8px" onclick="loadNodes()">Refresh</button>
     </div>
     <div id="mesh-nodes" style="font-size:12px"></div>
   </div>
@@ -196,18 +165,18 @@ button.btn:hover{background:#2ea043}
 <!-- Activity tab -->
 <div id="tab-activity" class="tab">
   <div class="panel">
-    <div style="color:#8b949e;font-size:12px;margin-bottom:8px">Activity mode</div>
+    <div class="eyebrow">Activity mode</div>
     <div class="row">
-      <button class="btn mode-btn" style="background:#21262d" data-mode="none" onclick="setMode('none')">None</button>
-      <button class="btn mode-btn" style="background:#21262d" data-mode="fieldday" onclick="setMode('fieldday')">Field Day</button>
-      <button class="btn mode-btn" style="background:#21262d" data-mode="emcomm" onclick="setMode('emcomm')">EMCOMM Log</button>
-      <button class="btn mode-btn" style="background:#21262d" data-mode="space" onclick="setMode('space')">Space Comms</button>
+      <button class="btn mode-btn" style="background:var(--chip)" data-mode="none" onclick="setMode('none')">None</button>
+      <button class="btn mode-btn" style="background:var(--chip)" data-mode="fieldday" onclick="setMode('fieldday')">Field Day</button>
+      <button class="btn mode-btn" style="background:var(--chip)" data-mode="emcomm" onclick="setMode('emcomm')">EMCOMM Log</button>
+      <button class="btn mode-btn" style="background:var(--chip)" data-mode="space" onclick="setMode('space')">Space Comms</button>
     </div>
   </div>
 
   <div id="fd-panel" style="display:none">
     <div class="panel">
-      <div style="color:#8b949e;font-size:12px;margin-bottom:8px">Station settings</div>
+      <div class="eyebrow">Station settings</div>
       <div class="row">
         <div><label>Callsign</label><input id="fd-station-call" placeholder="KO4KKS"></div>
         <div><label>Class</label><input id="fd-station-class" placeholder="1B"></div>
@@ -217,7 +186,7 @@ button.btn:hover{background:#2ea043}
     </div>
 
     <div class="panel">
-      <div style="color:#8b949e;font-size:12px;margin-bottom:8px">Log QSO</div>
+      <div class="eyebrow">Log QSO</div>
       <div class="row">
         <div><label>Callsign</label><input id="fd-qso-call" placeholder="W1AW"></div>
         <div><label>Band</label>
@@ -238,15 +207,15 @@ button.btn:hover{background:#2ea043}
         <div><label>Their section</label><input id="fd-qso-section" placeholder="NFL"></div>
       </div>
       <button class="btn" onclick="logFdQso()">Log contact</button>
-      <span id="fd-qso-result" style="margin-left:12px;font-size:12px;color:#8b949e"></span>
+      <span id="fd-qso-result" style="margin-left:12px;font-size:12px;color:var(--mut)"></span>
     </div>
 
     <div class="panel">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-        <span style="color:#8b949e;font-size:12px" id="fd-summary-line">0 QSOs · 0 points</span>
+        <span style="color:var(--mut);font-size:12px" id="fd-summary-line">0 QSOs · 0 points</span>
         <span>
-          <a class="btn" style="text-decoration:none;display:inline-block;background:#21262d;font-size:11px;padding:3px 8px" href="/fd/export/adif">ADIF</a>
-          <a class="btn" style="text-decoration:none;display:inline-block;background:#21262d;font-size:11px;padding:3px 8px" href="/fd/export/cabrillo">Cabrillo</a>
+          <a class="btn" style="text-decoration:none;display:inline-block;background:var(--chip);font-size:11px;padding:3px 8px" href="/fd/export/adif">ADIF</a>
+          <a class="btn" style="text-decoration:none;display:inline-block;background:var(--chip);font-size:11px;padding:3px 8px" href="/fd/export/cabrillo">Cabrillo</a>
         </span>
       </div>
       <table id="fd-table"><tr><th>Time</th><th>Call</th><th>Band</th><th>Mode</th><th>Class</th><th>Sect</th><th>Pts</th><th></th></tr></table>
@@ -255,7 +224,7 @@ button.btn:hover{background:#2ea043}
 
   <div id="emcomm-panel" style="display:none">
     <div class="panel">
-      <div style="color:#8b949e;font-size:12px;margin-bottom:8px">Incident header</div>
+      <div class="eyebrow">Incident header</div>
       <div class="row">
         <div><label>Incident name</label><input id="ec-incident-name" placeholder="Tropical Storm ..."></div>
         <div><label>Operational period</label><input id="ec-op-period" placeholder="1 / 0600-1800"></div>
@@ -268,7 +237,7 @@ button.btn:hover{background:#2ea043}
     </div>
 
     <div class="panel">
-      <div style="color:#8b949e;font-size:12px;margin-bottom:8px">ICS-214 Activity Log</div>
+      <div class="eyebrow">ICS-214 Activity Log</div>
       <div class="row">
         <div style="flex:3"><label>Entry</label><input id="ec-log-entry" placeholder="Shelter opened, 12 occupants"></div>
       </div>
@@ -277,7 +246,7 @@ button.btn:hover{background:#2ea043}
     </div>
 
     <div class="panel">
-      <div style="color:#8b949e;font-size:12px;margin-bottom:8px">ICS-213 General Message</div>
+      <div class="eyebrow">ICS-213 General Message</div>
       <div class="row">
         <div><label>To</label><input id="ec-msg-to" placeholder="EOC"></div>
         <div><label>From</label><input id="ec-msg-from" placeholder="Shelter 3"></div>
@@ -285,16 +254,16 @@ button.btn:hover{background:#2ea043}
       <div><label>Subject</label><input id="ec-msg-subject" placeholder="Resource request"></div>
       <div><label>Message</label><textarea id="ec-msg-body" rows="3" placeholder="Need 2 cases water..."></textarea></div>
       <button class="btn" onclick="sendEmcommMessage()">Send message</button>
-      <span id="ec-msg-result" style="margin-left:12px;font-size:12px;color:#8b949e"></span>
+      <span id="ec-msg-result" style="margin-left:12px;font-size:12px;color:var(--mut)"></span>
       <table id="ec-msg-table" style="margin-top:10px"><tr><th>Time</th><th>To</th><th>From</th><th>Subject</th><th>Status</th><th></th></tr></table>
     </div>
 
     <div class="panel">
       <div style="display:flex;justify-content:space-between;align-items:center">
-        <span style="color:#8b949e;font-size:12px" id="ec-summary-line">0 entries · 0 messages</span>
+        <span style="color:var(--mut);font-size:12px" id="ec-summary-line">0 entries · 0 messages</span>
         <span>
-          <a class="btn" style="text-decoration:none;display:inline-block;background:#21262d;font-size:11px;padding:3px 8px" href="/emcomm/export/ics214">ICS-214</a>
-          <a class="btn" style="text-decoration:none;display:inline-block;background:#21262d;font-size:11px;padding:3px 8px" href="/emcomm/export/ics213">ICS-213</a>
+          <a class="btn" style="text-decoration:none;display:inline-block;background:var(--chip);font-size:11px;padding:3px 8px" href="/emcomm/export/ics214">ICS-214</a>
+          <a class="btn" style="text-decoration:none;display:inline-block;background:var(--chip);font-size:11px;padding:3px 8px" href="/emcomm/export/ics213">ICS-213</a>
         </span>
       </div>
     </div>
@@ -302,7 +271,7 @@ button.btn:hover{background:#2ea043}
 
   <div id="space-panel" style="display:none">
     <div class="panel">
-      <div style="color:#8b949e;font-size:12px;margin-bottom:8px">Station settings</div>
+      <div class="eyebrow">Station settings</div>
       <div class="row">
         <div><label>Callsign</label><input id="sp-station-call" placeholder="KO4KKS"></div>
         <div><label>Grid square</label><input id="sp-station-grid" placeholder="EL99mc"></div>
@@ -312,23 +281,23 @@ button.btn:hover{background:#2ea043}
 
     <div class="panel">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-        <span style="color:#8b949e;font-size:12px">Upcoming passes — next 48h (ISS + FM birds)</span>
+        <span class="eyebrow" style="margin-bottom:0">Upcoming passes — next 48h (ISS + FM birds)</span>
         <span>
-          <span id="sp-tle-status" style="font-size:11px;color:#8b949e;margin-right:8px"></span>
-          <button class="btn" style="background:#21262d;font-size:11px;padding:3px 8px" onclick="refreshTle()">Refresh TLEs</button>
+          <span id="sp-tle-status" style="font-size:11px;color:var(--mut);margin-right:8px"></span>
+          <button class="btn" style="background:var(--chip);font-size:11px;padding:3px 8px" onclick="refreshTle()">Refresh TLEs</button>
         </span>
       </div>
       <table id="sp-pass-table"><tr><th>Sat</th><th>AOS</th><th>TCA (max el)</th><th>LOS</th><th>Dur</th></tr></table>
     </div>
 
     <div class="panel">
-      <div style="color:#8b949e;font-size:12px;margin-bottom:8px">EME (moon) window</div>
+      <div class="eyebrow">EME (moon) window</div>
       <div id="sp-moon-now" style="font-size:12px;margin-bottom:8px">Loading…</div>
       <div id="sp-moon-windows" style="font-size:12px"></div>
     </div>
 
     <div class="panel">
-      <div style="color:#8b949e;font-size:12px;margin-bottom:8px">Log satellite QSO</div>
+      <div class="eyebrow">Log satellite QSO</div>
       <div class="row">
         <div><label>Satellite</label>
           <select id="sp-qso-sat">
@@ -345,17 +314,20 @@ button.btn:hover{background:#2ea043}
         <div style="flex:2"><label>Notes</label><input id="sp-qso-notes" placeholder="signal report, etc."></div>
       </div>
       <button class="btn" onclick="logSpaceQso()">Log contact</button>
-      <span id="sp-qso-result" style="margin-left:12px;font-size:12px;color:#8b949e"></span>
+      <span id="sp-qso-result" style="margin-left:12px;font-size:12px;color:var(--mut)"></span>
     </div>
 
     <div class="panel">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-        <span style="color:#8b949e;font-size:12px" id="sp-summary-line">0 QSOs</span>
-        <a class="btn" style="text-decoration:none;display:inline-block;background:#21262d;font-size:11px;padding:3px 8px" href="/space/export/adif">ADIF</a>
+        <span style="color:var(--mut);font-size:12px" id="sp-summary-line">0 QSOs</span>
+        <a class="btn" style="text-decoration:none;display:inline-block;background:var(--chip);font-size:11px;padding:3px 8px" href="/space/export/adif">ADIF</a>
       </div>
       <table id="sp-qso-table"><tr><th>Time</th><th>Sat</th><th>Call</th><th>Grid</th><th>Mode</th><th></th></tr></table>
     </div>
   </div>
+</div>
+
+</main>
 </div>
 
 <script src="/static/hub.js"></script>

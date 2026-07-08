@@ -4,25 +4,23 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>EMCOMM Deployment Log</title>
-<style>
-*{box-sizing:border-box;margin:0;padding:0}
-body{background:#0d1117;color:#e6edf3;font-family:monospace;font-size:14px;padding:16px}
-h1{font-size:18px;color:#58a6ff;margin-bottom:4px}
-.sub{color:#8b949e;font-size:12px;margin-bottom:12px}
-.panel{background:#161b22;border:1px solid #30363d;border-radius:6px;padding:16px;margin-bottom:12px}
-label{color:#8b949e;font-size:12px}
-table{width:100%;border-collapse:collapse;font-size:12px}
-td,th{padding:6px 10px;border-bottom:1px solid #21262d;text-align:left}
-th{color:#8b949e;font-weight:normal}
-a{color:#58a6ff}
-.status-badge{padding:2px 6px;border-radius:3px;font-size:11px}
-.status-badge.sent{background:#3d3d1f;color:#d4c95e}
-.status-badge.received{background:#1f3d3d;color:#5ecdd4}
-.status-badge.delivered{background:#1f3d24;color:#5ed47a}
-</style>
+<link rel="stylesheet" href="/static/gobox.css">
+<style>.sub{margin-bottom:12px}</style>
 </head>
-<body>
-<h1>EMCOMM Deployment Log</h1>
+<body data-tier="guest">
+<header>
+  <div class="brand">
+    <h1>KO4KKS <span class="acc-text">GOBOX</span></h1>
+    <div class="tagline">EL98 · OFFLINE SERVER · FIELD OPS</div>
+  </div>
+  <div class="tier-switch" style="margin-left:auto">
+    <a class="tier-btn" href="/">PRIVATE</a>
+    <a class="tier-btn" href="/t/">TRUSTED</a>
+    <a class="tier-btn active" href="/g/">▮ BYOD GUEST</a>
+  </div>
+</header>
+<main class="main">
+<div class="page-title">EMCOMM Deployment Log</div>
 <div class="sub" id="ec-incident-line">Loading incident header...</div>
 <div class="panel">
   <label>ICS-214 activity log</label>
@@ -32,7 +30,8 @@ a{color:#58a6ff}
   <label>ICS-213 messages</label>
   <table id="ec-msg-table"><tr><th>Time</th><th>To</th><th>From</th><th>Subject</th><th>Status</th></tr></table>
 </div>
-<p style="color:#8b949e;font-size:11px">Have an access code? <a href="/">Enter the Trusted portal</a> to log tactical entries.</p>
+<p style="color:var(--mut);font-size:11px">Have an access code? <a href="/">Enter the Trusted portal</a> to log tactical entries.</p>
+</main>
 <script src="/static/socket.io.js"></script>
 <script>
 function escHtml(s){ return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }

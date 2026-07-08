@@ -4,21 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Field Day Scoreboard</title>
-<style>
-*{box-sizing:border-box;margin:0;padding:0}
-body{background:#0d1117;color:#e6edf3;font-family:monospace;font-size:14px;padding:16px}
-h1{font-size:18px;color:#58a6ff;margin-bottom:12px}
-.panel{background:#161b22;border:1px solid #30363d;border-radius:6px;padding:16px;margin-bottom:12px}
-.big{font-size:32px;color:#3fb950}
-label{color:#8b949e;font-size:12px}
-table{width:100%;border-collapse:collapse;font-size:12px}
-td,th{padding:6px 10px;border-bottom:1px solid #21262d;text-align:left}
-th{color:#8b949e;font-weight:normal}
-a{color:#58a6ff}
-</style>
+<link rel="stylesheet" href="/static/gobox.css">
 </head>
-<body>
-<h1>ARRL Field Day — Live Scoreboard</h1>
+<body data-tier="guest">
+<header>
+  <div class="brand">
+    <h1>KO4KKS <span class="acc-text">GOBOX</span></h1>
+    <div class="tagline">EL98 · OFFLINE SERVER · FIELD OPS</div>
+  </div>
+  <div class="tier-switch" style="margin-left:auto">
+    <a class="tier-btn" href="/">PRIVATE</a>
+    <a class="tier-btn" href="/t/">TRUSTED</a>
+    <a class="tier-btn active" href="/g/">▮ BYOD GUEST</a>
+  </div>
+</header>
+<main class="main">
+<div class="page-title">ARRL Field Day — Live Scoreboard</div>
 <div class="panel">
   <label>Total points</label>
   <div class="big" id="sb-points">0</div>
@@ -28,7 +29,8 @@ a{color:#58a6ff}
   <label>Recent contacts</label>
   <table id="sb-table"><tr><th>Time</th><th>Call</th><th>Band</th><th>Mode</th></tr></table>
 </div>
-<p style="color:#8b949e;font-size:11px">Have an access code? <a href="/">Enter the Trusted portal</a> to log GOTA-station contacts.</p>
+<p style="color:var(--mut);font-size:11px">Have an access code? <a href="/">Enter the Trusted portal</a> to log GOTA-station contacts.</p>
+</main>
 <script src="/static/socket.io.js"></script>
 <script>
 function escHtml(s){ return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }

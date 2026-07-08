@@ -4,29 +4,27 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI Library</title>
-<style>
-*{box-sizing:border-box;margin:0;padding:0}
-body{background:#0d1117;color:#e6edf3;font-family:monospace;font-size:14px;padding:16px}
-h1{font-size:18px;color:#58a6ff;margin-bottom:4px}
-.sub{color:#8b949e;font-size:12px;margin-bottom:12px}
-.panel{background:#161b22;border:1px solid #30363d;border-radius:6px;padding:16px;margin-bottom:12px}
-button{background:#238636;border:none;color:#fff;padding:8px 16px;border-radius:4px;cursor:pointer;font-family:monospace;font-size:13px}
-button:hover{background:#2ea043}
-button:disabled{background:#30363d;color:#8b949e;cursor:default}
-textarea{width:100%;background:#0d1117;border:1px solid #30363d;color:#e6edf3;padding:8px;border-radius:4px;font-family:monospace;font-size:13px;resize:vertical;min-height:60px}
-#answer{white-space:pre-wrap;color:#c9d1d9;font-size:13px;line-height:1.5;margin-top:10px}
-#status{color:#8b949e;font-size:12px;margin-top:8px}
-#sources{margin-top:10px}
-.chip{display:inline-block;background:#0d1117;border:1px solid #30363d;color:#8b949e;border-radius:12px;padding:3px 10px;font-size:11px;margin:2px 4px 2px 0;text-decoration:none}
-.chip:hover{border-color:#58a6ff;color:#58a6ff}
-</style>
+<link rel="stylesheet" href="/static/gobox.css">
+<style>.sub{margin-bottom:12px}</style>
 </head>
-<body>
-<h1>AI Library</h1>
+<body data-tier="trusted">
+<header>
+  <div class="brand">
+    <h1>KO4KKS <span class="acc-text">GOBOX</span></h1>
+    <div class="tagline">EL98 · OFFLINE SERVER · FIELD OPS</div>
+  </div>
+  <div class="tier-switch" style="margin-left:auto">
+    <a class="tier-btn" href="/">PRIVATE</a>
+    <a class="tier-btn active" href="/t/">▮ TRUSTED</a>
+    <a class="tier-btn" href="/g/">GUEST</a>
+  </div>
+</header>
+<main class="main">
+<div class="page-title">AI Library</div>
 <div class="sub">Offline reference assistant — local model, no internet required. A single answer can take a minute or more; that's normal for hardware this size, not a fault.</div>
 
 <div class="panel">
-  <label style="color:#8b949e;font-size:12px">Ask a question</label>
+  <label style="color:var(--mut);font-size:12px">Ask a question</label>
   <textarea id="q" placeholder="e.g. how do I splice this antenna feedline?"></textarea>
   <div style="margin-top:8px"><button id="ask-btn">Ask</button></div>
   <div id="status"></div>
@@ -34,7 +32,8 @@ textarea{width:100%;background:#0d1117;border:1px solid #30363d;color:#e6edf3;pa
   <div id="sources"></div>
 </div>
 
-<p style="color:#8b949e;font-size:11px"><a href="/t/" style="color:#58a6ff">&larr; Back to Trusted portal</a></p>
+<p style="color:var(--mut);font-size:11px"><a href="/t/" style="color:var(--acc)">&larr; Back to Trusted portal</a></p>
+</main>
 
 <script>
 function escHtml(s){ return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }

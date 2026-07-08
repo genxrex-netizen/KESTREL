@@ -4,21 +4,29 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>GoBox Portal</title>
+<link rel="stylesheet" href="/static/gobox.css">
 <style>
-*{box-sizing:border-box;margin:0;padding:0}
-body{background:#0d1117;color:#e6edf3;font-family:monospace;font-size:14px;display:flex;align-items:center;justify-content:center;min-height:100vh}
-.panel{background:#161b22;border:1px solid #30363d;border-radius:6px;padding:24px;max-width:360px;width:100%}
-h1{font-size:16px;color:#58a6ff;margin-bottom:12px}
-p{color:#8b949e;font-size:12px;margin-bottom:16px}
-label{color:#8b949e;font-size:12px}
-input{width:100%;background:#0d1117;border:1px solid #30363d;color:#e6edf3;padding:6px 8px;border-radius:4px;font-family:monospace;font-size:13px;margin-top:4px}
-button{background:#238636;border:none;color:#fff;padding:6px 14px;border-radius:4px;cursor:pointer;font-family:monospace;margin-top:12px;width:100%}
-button:hover{background:#2ea043}
+.center-wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:calc(100vh - 71px);padding:16px}
+.panel{max-width:360px;width:100%}
+p{color:var(--mut);font-size:12px;margin-bottom:16px}
+button{width:100%}
 </style>
 </head>
-<body>
+<body data-tier="guest">
+<header>
+  <div class="brand">
+    <h1>KO4KKS <span class="acc-text">GOBOX</span></h1>
+    <div class="tagline">EL98 · OFFLINE SERVER · FIELD OPS</div>
+  </div>
+  <div class="tier-switch" style="margin-left:auto">
+    <a class="tier-btn" href="/">PRIVATE</a>
+    <a class="tier-btn" href="/t/">TRUSTED</a>
+    <a class="tier-btn active" href="/g/">▮ BYOD GUEST</a>
+  </div>
+</header>
+<div class="center-wrap">
 <div class="panel">
-  <h1>GoBox Guest Portal</h1>
+  <div class="page-title">Guest Portal</div>
   <p>Walled-garden content (public-domain / CC / self-produced) lands here in a later phase. Have an access code? Enter it to unlock the Trusted tier.</p>
   <form action="/t/login" method="post">
     <label>Access code</label>
@@ -26,17 +34,18 @@ button:hover{background:#2ea043}
     <button type="submit">Enter</button>
   </form>
 </div>
-<div class="panel">
-  <p><a href="/g/librarian" style="color:#58a6ff">AI Library &rarr;</a> — offline reference assistant, no internet required</p>
+<div class="panel" style="margin-top:12px">
+  <p><a href="/g/librarian" style="color:var(--acc)">AI Library &rarr;</a> — offline reference assistant, no internet required</p>
 </div>
 <div class="panel" id="fd-banner" style="display:none;margin-top:12px">
-  <p>Field Day is live! <a href="/g/fd" style="color:#58a6ff">View the scoreboard &rarr;</a></p>
+  <p>Field Day is live! <a href="/g/fd" style="color:var(--acc)">View the scoreboard &rarr;</a></p>
 </div>
 <div class="panel" id="emcomm-banner" style="display:none;margin-top:12px">
-  <p>EMCOMM activation is live! <a href="/g/emcomm" style="color:#58a6ff">View the deployment log &rarr;</a></p>
+  <p>EMCOMM activation is live! <a href="/g/emcomm" style="color:var(--acc)">View the deployment log &rarr;</a></p>
 </div>
 <div class="panel" id="space-banner" style="display:none;margin-top:12px">
-  <p>Space Comms is live! <a href="/g/space" style="color:#58a6ff">View passes &amp; QSO log &rarr;</a></p>
+  <p>Space Comms is live! <a href="/g/space" style="color:var(--acc)">View passes &amp; QSO log &rarr;</a></p>
+</div>
 </div>
 <script>
 fetch('/activity/mode').then(r=>r.json()).then(j=>{

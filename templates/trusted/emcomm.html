@@ -4,28 +4,23 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tactical Station — EMCOMM Log</title>
-<style>
-*{box-sizing:border-box;margin:0;padding:0}
-body{background:#0d1117;color:#e6edf3;font-family:monospace;font-size:14px;padding:16px}
-h1{font-size:16px;color:#58a6ff;margin-bottom:12px}
-.panel{background:#161b22;border:1px solid #30363d;border-radius:6px;padding:16px;margin-bottom:12px}
-label{color:#8b949e;font-size:12px}
-input,textarea{width:100%;background:#0d1117;border:1px solid #30363d;color:#e6edf3;padding:6px 8px;border-radius:4px;font-family:monospace;font-size:13px;margin-top:4px}
-.row{display:flex;gap:8px}
-.row>*{flex:1}
-button{background:#238636;border:none;color:#fff;padding:6px 14px;border-radius:4px;cursor:pointer;font-family:monospace;margin-top:8px}
-.status-btn{background:#21262d;font-size:11px;padding:2px 6px;margin:0 2px 0 0}
-table{width:100%;border-collapse:collapse;font-size:12px;margin-top:12px}
-td,th{padding:6px 10px;border-bottom:1px solid #21262d;text-align:left}
-th{color:#8b949e;font-weight:normal}
-.status-badge{padding:2px 6px;border-radius:3px;font-size:11px}
-.status-badge.sent{background:#3d3d1f;color:#d4c95e}
-.status-badge.received{background:#1f3d3d;color:#5ecdd4}
-.status-badge.delivered{background:#1f3d24;color:#5ed47a}
-</style>
+<link rel="stylesheet" href="/static/gobox.css">
+<style>table{margin-top:12px}</style>
 </head>
-<body>
-<h1>Tactical Station — EMCOMM Deployment Log</h1>
+<body data-tier="trusted">
+<header>
+  <div class="brand">
+    <h1>KO4KKS <span class="acc-text">GOBOX</span></h1>
+    <div class="tagline">EL98 · OFFLINE SERVER · FIELD OPS</div>
+  </div>
+  <div class="tier-switch" style="margin-left:auto">
+    <a class="tier-btn" href="/">PRIVATE</a>
+    <a class="tier-btn active" href="/t/">▮ TRUSTED</a>
+    <a class="tier-btn" href="/g/">GUEST</a>
+  </div>
+</header>
+<main class="main">
+<div class="page-title">Tactical Station — EMCOMM Deployment Log</div>
 <div class="panel">
   <label>ICS-214 entry</label>
   <input id="log-entry" placeholder="Shelter opened, 12 occupants">
@@ -40,13 +35,14 @@ th{color:#8b949e;font-weight:normal}
   <label>Subject</label><input id="msg-subject" placeholder="Resource request">
   <label>Message</label><textarea id="msg-body" rows="3" placeholder="Need 2 cases water..."></textarea>
   <button onclick="sendMessage()">Send message</button>
-  <span id="msg-result" style="margin-left:12px;font-size:12px;color:#8b949e"></span>
+  <span id="msg-result" style="margin-left:12px;font-size:12px;color:var(--mut)"></span>
 </div>
 <div class="panel">
-  <div id="ec-summary" style="color:#8b949e;font-size:12px;margin-bottom:8px">0 entries · 0 messages</div>
+  <div id="ec-summary" style="color:var(--mut);font-size:12px;margin-bottom:8px">0 entries · 0 messages</div>
   <table id="log-table"><tr><th>Time</th><th>Entry</th></tr></table>
   <table id="msg-table"><tr><th>Time</th><th>To</th><th>From</th><th>Subject</th><th>Status</th><th></th></tr></table>
 </div>
+</main>
 <script>
 function esc(s){return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 async function logEntry(){

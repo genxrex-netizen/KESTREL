@@ -4,28 +4,23 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI Library</title>
-<style>
-*{box-sizing:border-box;margin:0;padding:0}
-body{background:#0d1117;color:#e6edf3;font-family:monospace;font-size:14px;padding:16px}
-h1{font-size:18px;color:#58a6ff;margin-bottom:4px}
-.sub{color:#8b949e;font-size:12px;margin-bottom:12px}
-.panel{background:#161b22;border:1px solid #30363d;border-radius:6px;padding:16px;margin-bottom:12px}
-.badge{display:inline-block;background:#0d1117;border:1px solid #30363d;color:#8b949e;border-radius:4px;padding:2px 8px;font-size:11px;margin-right:6px;margin-bottom:6px}
-ul{margin:8px 0 0 18px;color:#c9d1d9;font-size:12px;line-height:1.6}
-button{background:#238636;border:none;color:#fff;padding:8px 16px;border-radius:4px;cursor:pointer;font-family:monospace;font-size:13px}
-button:hover{background:#2ea043}
-button:disabled{background:#30363d;color:#8b949e;cursor:default}
-textarea{width:100%;background:#0d1117;border:1px solid #30363d;color:#e6edf3;padding:8px;border-radius:4px;font-family:monospace;font-size:13px;resize:vertical;min-height:60px}
-#answer{white-space:pre-wrap;color:#c9d1d9;font-size:13px;line-height:1.5;margin-top:10px}
-#status{color:#8b949e;font-size:12px;margin-top:8px}
-#sources{margin-top:10px}
-.chip{display:inline-block;background:#0d1117;border:1px solid #30363d;color:#8b949e;border-radius:12px;padding:3px 10px;font-size:11px;margin:2px 4px 2px 0;text-decoration:none}
-.chip:hover{border-color:#58a6ff;color:#58a6ff}
-#chat-panel{display:none}
-</style>
+<link rel="stylesheet" href="/static/gobox.css">
+<style>.sub{margin-bottom:12px}.badge{margin-bottom:6px}#chat-panel{display:none}</style>
 </head>
-<body>
-<h1>AI Library</h1>
+<body data-tier="guest">
+<header>
+  <div class="brand">
+    <h1>KO4KKS <span class="acc-text">GOBOX</span></h1>
+    <div class="tagline">EL98 · OFFLINE SERVER · FIELD OPS</div>
+  </div>
+  <div class="tier-switch" style="margin-left:auto">
+    <a class="tier-btn" href="/">PRIVATE</a>
+    <a class="tier-btn" href="/t/">TRUSTED</a>
+    <a class="tier-btn active" href="/g/">▮ BYOD GUEST</a>
+  </div>
+</header>
+<main class="main">
+<div class="page-title">AI Library</div>
 <div class="sub">Offline reference assistant — no internet, no cloud, ever</div>
 
 <div class="panel" id="intro-panel">
@@ -43,18 +38,19 @@ textarea{width:100%;background:#0d1117;border:1px solid #30363d;color:#e6edf3;pa
     <span class="badge">Gardening</span>
     <span class="badge">Project Gutenberg</span>
   </div>
-  <p style="margin-top:12px;color:#8b949e;font-size:12px">Ask one question at a time and be patient with the wait — it's thinking on hardware that fits in a backpack, not a server farm.</p>
+  <p style="margin-top:12px;color:var(--mut);font-size:12px">Ask one question at a time and be patient with the wait — it's thinking on hardware that fits in a backpack, not a server farm.</p>
   <button id="enter-btn" style="margin-top:14px">Enter the Library</button>
 </div>
 
 <div class="panel" id="chat-panel">
-  <label style="color:#8b949e;font-size:12px">Ask a question</label>
+  <label style="color:var(--mut);font-size:12px">Ask a question</label>
   <textarea id="q" placeholder="e.g. how do I treat a sprained ankle in the field?"></textarea>
   <div style="margin-top:8px"><button id="ask-btn">Ask</button></div>
   <div id="status"></div>
   <div id="answer"></div>
   <div id="sources"></div>
 </div>
+</main>
 
 <script>
 document.getElementById('enter-btn').onclick = () => {
