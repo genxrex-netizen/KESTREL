@@ -5,6 +5,7 @@ import fieldday as fd
 import emcomm as ec
 import spacecomms as sp
 import librarian as lib
+import education as edu
 from models import db, now
 from extensions import app_state, socketio
 from config import LLM_URL, LLM_MODEL
@@ -167,3 +168,14 @@ def librarian_open(content_id):
     if not item:
         abort(404)
     return redirect(item['redirect']) if 'redirect' in item else send_file(item['file_path'])
+
+
+# ── Education Portal (Phase 7) ──────────────────────────────────────────────
+
+@trusted_bp.route('/edu')
+def edu_home():
+    return render_template('trusted/education.html')
+
+@trusted_bp.route('/edu/tracks')
+def edu_tracks():
+    return jsonify(edu.all_tracks())

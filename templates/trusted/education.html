@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Education Portal</title>
+<link rel="stylesheet" href="/static/gobox.css">
+<style>
+.track-blurb{margin-bottom:12px}
+.zim-card{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px;display:flex;flex-direction:column;gap:4px}
+.zim-card a{font-weight:700;text-decoration:none}
+.zim-card .summary{color:var(--mut);font-size:12px;line-height:1.4}
+.missing-list{color:var(--mut);font-size:11px;margin-top:10px}
+.missing-list .eyebrow{margin-bottom:4px}
+</style>
+</head>
+<body data-tier="trusted">
+<header>
+  <div class="brand">
+    <h1>KO4KKS <span class="acc-text">GOBOX</span></h1>
+    <div class="tagline">EL98 · OFFLINE SERVER · FIELD OPS</div>
+  </div>
+  <div class="tier-switch" style="margin-left:auto">
+    <a class="tier-btn" href="/">PRIVATE</a>
+    <a class="tier-btn active" href="/t/">▮ TRUSTED</a>
+    <a class="tier-btn" href="/g/">GUEST</a>
+  </div>
+</header>
+<main class="main">
+<div class="page-title">Education Portal</div>
+<div class="sub" style="margin-bottom:16px">Offline reference library — no internet required. Three tracks, curated from the on-box Kiwix collection.</div>
+
+<div id="tracks">Loading&hellip;</div>
+
+<p style="color:var(--mut);font-size:11px;margin-top:8px"><a href="/t/librarian">Ask the AI Library</a> instead if you'd rather search across everything at once.</p>
+</main>
+<script>
+function escHtml(s){ return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+async function load(){
+  const r = await fetch('/t/edu/tracks');
+  const j = await r.json();
+  const order = ['k12','trades','hamstem'];
+  document.getElementById('tracks').innerHTML = order.map(key => {
+    const t = j[key];
+    if(!t) return '';
+    const cards = t.items.map(i => `
+      <div class="zim-card">
+        <a href="${i.href}">${escHtml(i.title)}</a>
+        <div class="summary">${escHtml((i.summary||'').slice(0,160))}</div>
+      </div>`).join('');
+    const missing = t.missing.length ? `
+      <div class="missing-list">
+        <div class="eyebrow">Not yet acquired</div>
+        ${t.missing.map(escHtml).join(' &middot; ')}
+      </div>` : '';
+    return `
+      <div class="panel">
+        <div class="eyebrow">${escHtml(t.label)}</div>
+        <div class="track-blurb sub">${escHtml(t.blurb)}</div>
+        <div class="grid3">${cards || '<span class="mut">Nothing indexed for this track yet.</span>'}</div>
+        ${missing}
+      </div>`;
+  }).join('');
+}
+load();
+</script>
+</body>
+</html>
