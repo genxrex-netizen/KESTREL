@@ -232,6 +232,26 @@ def wx_history():
 def wx_forecast():
     return jsonify(wx.forecast())
 
+@private_bp.route('/wx/narrative')
+def wx_narrative():
+    prompt = wx.narrative_prompt()
+    if not prompt:
+        return jsonify(available=False, reason='No readings logged yet.')
+    try:
+        r = requests.post(LLM_URL, json={
+            'model': LLM_MODEL,
+            'messages': [{'role': 'user', 'content': prompt}],
+            'stream': False,
+        }, timeout=300)
+        r.raise_for_status()
+    except requests.exceptions.Timeout:
+        return jsonify(available=False, reason='The forecast model took too long to respond.'), 504
+    except requests.exceptions.RequestException:
+        return jsonify(available=False, reason='The forecast model is unavailable right now.'), 502
+    body = r.json()
+    text = body.get('choices', [{}])[0].get('message', {}).get('content', '').strip()
+    return jsonify(available=True, narrative=text)
+
 @private_bp.route('/llm', methods=['POST'])
 def llm():
     d = request.json or {}

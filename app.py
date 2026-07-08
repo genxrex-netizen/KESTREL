@@ -6,6 +6,7 @@ from flask import Flask
 from config import SECRET_KEY
 from extensions import socketio
 from models import init_db
+import weather
 from blueprints.private import private_bp, agw_monitor, mesh_connect
 from blueprints.trusted import trusted_bp
 from blueprints.guest import guest_bp
@@ -17,6 +18,7 @@ def create_app():
     app = Flask(__name__)
     app.secret_key = SECRET_KEY
     init_db()
+    weather.seed_climatology()
     socketio.init_app(app)
     app.register_blueprint(private_bp)              # same URLs as today
     app.register_blueprint(trusted_bp, url_prefix="/t")

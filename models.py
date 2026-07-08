@@ -160,6 +160,16 @@ def init_db():
             value TEXT
         )
     """)
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS wx_climatology (
+            month INTEGER,
+            day INTEGER,
+            tavg_normal_f REAL,
+            tmax_normal_f REAL,
+            tmin_normal_f REAL,
+            PRIMARY KEY (month, day)
+        )
+    """)
     db.commit()
 
 

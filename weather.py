@@ -14,13 +14,16 @@ Only tier 2 (aprs) is populated so far — manual entries are left tier=None
 (they're an operator standing in for a not-yet-built local instrument, not a
 real sensor reading, so no tier claim is made either way).
 """
+import csv
 import re
 from datetime import datetime, timedelta
+from pathlib import Path
 
 from models import db, now
 
 RAW_RETENTION_DAYS = 90
 PURGE_CHECK_INTERVAL = timedelta(days=1)
+CLIMATOLOGY_CSV = Path(__file__).parent / "data" / "climatology_daytona.csv"
 
 
 def _hour_bucket(dt):
@@ -248,6 +251,86 @@ def zambretti_code(pressure_mb, month, wind_dir_deg=None, trend_mb_per_hr=0.0,
         table = _STEADY_TABLE
     idx = min(max(int(f + 0.5), 0), len(table) - 1)
     return table[idx]
+
+
+# ── Climatology (NOAA 1991-2020 daily normals) ─────────────────────────────
+# Static seed data, not a live fetch — GoBox is meant to work fully offline in
+# the field, so the "normal for this date" reference has to already be on
+# disk. Source: NCEI normals-daily 1991-2020, station USW00012834 (Daytona
+# Beach Intl AP, FL — the same station whose grid is closest to GoBox's own
+# fixed station location). 366 rows (includes Feb 29), one-time load into
+# wx_climatology since it never changes at runtime.
+
+def seed_climatology():
+    if db.execute("SELECT COUNT(*) n FROM wx_climatology").fetchone()["n"] > 0:
+        return
+    with open(CLIMATOLOGY_CSV, newline='') as f:
+        rows = [
+            (int(r["month"]), int(r["day"]), float(r["tavg_f"]), float(r["tmax_f"]), float(r["tmin_f"]))
+            for r in csv.DictReader(f)
+        ]
+    db.executemany(
+        "INSERT OR IGNORE INTO wx_climatology (month, day, tavg_normal_f, tmax_normal_f, tmin_normal_f) "
+        "VALUES (?,?,?,?,?)",
+        rows,
+    )
+    db.commit()
+
+
+def climatology_for(month, day):
+    row = db.execute(
+        "SELECT tavg_normal_f, tmin_normal_f, tmax_normal_f FROM wx_climatology WHERE month=? AND day=?",
+        (month, day),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+# ── LLM narrative ───────────────────────────────────────────────────────────
+# Fuses the latest reading + Zambretti forecast + climatological normal into
+# a prompt for the same hailo-ollama model the Librarian uses (private.py's
+# /wx/narrative route does the actual HTTP call, mirroring the /llm route's
+# pattern — this module only assembles the prompt, same split as
+# librarian.build_context()). Zambretti/pressure-tendency stay the no-LLM
+# fallback floor per the recovered pre-crash design — this narrative is a
+# nice-to-have gloss on top, never a dependency for the numeric forecast.
+
+def narrative_prompt():
+    fc = forecast()
+    latest = db.execute(
+        f"SELECT * FROM wx_reading WHERE {_LOCAL_TIER_FILTER} ORDER BY ts DESC LIMIT 1"
+    ).fetchone()
+    if not latest:
+        return None
+    today = datetime.fromisoformat(latest["ts"])
+    clim = climatology_for(today.month, today.day)
+
+    lines = [f"Current reading as of {latest['ts'][:16].replace('T', ' ')} UTC:"]
+    if latest["temp_f"] is not None:
+        lines.append(f"- Temperature: {latest['temp_f']}°F")
+    if latest["humidity"] is not None:
+        lines.append(f"- Humidity: {latest['humidity']}%")
+    if latest["pressure_mb"] is not None:
+        lines.append(f"- Pressure: {latest['pressure_mb']} mb")
+    if latest["wind_speed"] is not None:
+        lines.append(f"- Wind: {latest['wind_speed']} mph @ {latest['wind_dir']}°" if latest["wind_dir"] is not None else f"- Wind speed: {latest['wind_speed']} mph")
+
+    if fc.get("available"):
+        lines.append(f"\nZambretti forecast: {fc['zambretti_text']} (pressure {fc['trend']}, {fc['trend_delta_3h_mb']:+} mb/3h)")
+    else:
+        lines.append(f"\nZambretti forecast: not available ({fc['reason']})")
+
+    if clim:
+        lines.append(
+            f"\nHistorical normal for {today.strftime('%B %-d')} at this station (1991-2020 NOAA climate normals): "
+            f"high {clim['tmax_normal_f']}°F, low {clim['tmin_normal_f']}°F, average {clim['tavg_normal_f']}°F."
+        )
+
+    lines.append(
+        "\nWrite a short (2-3 sentence) plain-language weather narrative for a field radio operator. "
+        "Mention how today compares to the historical normal if given, and what the pressure trend suggests. "
+        "Don't invent data not given above."
+    )
+    return "\n".join(lines)
 
 
 def forecast():

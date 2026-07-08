@@ -38,7 +38,7 @@ function tab(name, btn){
   btn.classList.add('active');
   if(name==='status') checkStatus();
   if(name==='mesh') loadNodes();
-  if(name==='weather'){ loadWxForecast(); loadWxReadings(); }
+  if(name==='weather'){ loadWxForecast(); loadWxReadings(); loadWxNarrative(); }
   if(name==='activity'){ loadMode(); loadFdSettings(); loadEmcommIncident(); loadSpaceSettings(); }
 }
 
@@ -97,7 +97,7 @@ async function sendWx(){
   const j = await r.json();
   res.textContent = j.ok ? 'Sent ✓' : (j.error||'Error');
   infoEl.textContent = j.info || '';
-  if(j.ok){ loadWxForecast(); loadWxReadings(); }
+  if(j.ok){ loadWxForecast(); loadWxReadings(); loadWxNarrative(); }
 }
 
 async function loadWxForecast(){
@@ -108,6 +108,14 @@ async function loadWxForecast(){
   const sign = j.trend_delta_3h_mb > 0 ? '+' : '';
   el.innerHTML = `<b>${escHtml(j.zambretti_text)}</b> (code ${j.zambretti_code}) — ${j.pressure_mb} mb, ${escHtml(j.trend)} (${sign}${j.trend_delta_3h_mb} mb/3h)` +
                  `<div style="color:#8b949e;font-size:11px;margin-top:4px">as of ${j.as_of.slice(0,16).replace('T',' ')} UTC</div>`;
+}
+
+async function loadWxNarrative(){
+  const el = document.getElementById('wx-narrative');
+  el.textContent = 'Thinking… (can take a couple minutes on this hardware)';
+  const r = await fetch('/wx/narrative');
+  const j = await r.json();
+  el.textContent = j.available ? j.narrative : (j.reason || 'Narrative unavailable.');
 }
 
 async function loadWxReadings(){
