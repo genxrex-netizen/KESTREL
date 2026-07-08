@@ -129,7 +129,9 @@ async function loadWxReadings(){
     if(rd.pressure_mb != null) parts.push(`${rd.pressure_mb}mb`);
     if(rd.humidity != null) parts.push(`${rd.humidity}%RH`);
     if(rd.wind_speed != null) parts.push(`${rd.wind_speed}mph@${rd.wind_dir ?? '?'}°`);
-    const src = rd.source === 'aprs' ? ` <span class="call">[${escHtml(rd.source_id||'?')}]</span>` : '';
+    if(rd.lightning_strikes != null) parts.push(`⚡${rd.lightning_strikes}${rd.lightning_dist_km != null ? ` @${rd.lightning_dist_km}km` : ''}`);
+    const src = rd.source === 'aprs' ? ` <span class="call">[${escHtml(rd.source_id||'?')}]</span>`
+              : rd.source === 'arduino' ? ` <span class="call">[nano]</span>` : '';
     return `<div class="pkt"><span class="ts">${rd.ts.slice(0,16).replace('T',' ')}</span> ${parts.join(' ') || '(no fields)'}${src}</div>`;
   }).join('');
 }

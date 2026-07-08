@@ -7,7 +7,7 @@ from config import SECRET_KEY
 from extensions import socketio
 from models import init_db
 import weather
-from blueprints.private import private_bp, agw_monitor, mesh_connect
+from blueprints.private import private_bp, agw_monitor, mesh_connect, arduino_monitor
 from blueprints.trusted import trusted_bp
 from blueprints.guest import guest_bp
 from blueprints.admin import admin_bp
@@ -33,4 +33,5 @@ app = create_app()
 if __name__ == '__main__':
     threading.Thread(target=agw_monitor, daemon=True).start()
     threading.Thread(target=mesh_connect, daemon=True).start()
+    threading.Thread(target=arduino_monitor, daemon=True).start()
     socketio.run(app, host='0.0.0.0', port=5000, debug=False, allow_unsafe_werkzeug=True)

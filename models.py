@@ -142,6 +142,10 @@ def init_db():
     # since the table already exists in production with rows in it.
     _ensure_column("wx_reading", "source_id", "TEXT")
     _ensure_column("wx_reading", "tier", "INTEGER")
+    # AS3935 lightning detector fields — added post-launch alongside the Arduino
+    # Nano sensor ingest, same ALTER TABLE migration pattern as source_id/tier.
+    _ensure_column("wx_reading", "lightning_dist_km", "REAL")
+    _ensure_column("wx_reading", "lightning_strikes", "INTEGER")
     db.execute("""
         CREATE TABLE IF NOT EXISTS wx_hourly (
             hour_ts TEXT PRIMARY KEY,

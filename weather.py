@@ -68,15 +68,17 @@ def _maybe_purge():
 
 def log_reading(wind_dir=None, wind_speed=None, gust=None, temp_f=None,
                  rain_1h=None, rain_24h=None, rain_midnight=None,
-                 humidity=None, pressure_mb=None, source='manual', source_id=None,
+                 humidity=None, pressure_mb=None, lightning_dist_km=None,
+                 lightning_strikes=None, source='manual', source_id=None,
                  tier=None, logged_by='private'):
     ts = now()
     db.execute(
         "INSERT INTO wx_reading (ts, temp_f, humidity, pressure_mb, wind_dir, wind_speed, "
-        "gust, rain_1h, rain_24h, rain_midnight, source, source_id, tier, logged_by) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "gust, rain_1h, rain_24h, rain_midnight, lightning_dist_km, lightning_strikes, "
+        "source, source_id, tier, logged_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (ts, temp_f, humidity, pressure_mb, wind_dir, wind_speed, gust,
-         rain_1h, rain_24h, rain_midnight, source, source_id, tier, logged_by),
+         rain_1h, rain_24h, rain_midnight, lightning_dist_km, lightning_strikes,
+         source, source_id, tier, logged_by),
     )
     db.commit()
     _rollup_hour(_hour_bucket(datetime.fromisoformat(ts)))
@@ -126,6 +128,40 @@ def parse_aprs_wx(info):
         'humidity': (100 if hum == '00' else int(hum)) if hum else None,
         'pressure_mb': (int(pres) / 10.0) if pres else None,
     }
+
+
+# ── Arduino Nano serial ingest ──────────────────────────────────────────────
+# Line protocol emitted by the Nano sketch (see arduino/wx_nano/wx_nano.ino):
+# "WX,key=val,key=val,...\n" — a simple comma-separated key=value line, one
+# per reading interval. Any field whose sensor isn't present/detected on the
+# I2C bus is omitted entirely (not zero-filled), same "omit rather than
+# dot/zero-fill" convention as aprs_wx_info()/parse_aprs_wx() above — matters
+# right now since the wind vane isn't wired yet and the BME280/AS3935 aren't
+# either as of this writing (Nano is connected, sensors still in transit).
+
+_ARDUINO_FIELDS = {
+    'temp_f', 'humidity', 'pressure_mb', 'wind_dir', 'wind_speed', 'gust',
+    'lightning_dist_km', 'lightning_strikes',
+}
+
+
+def parse_arduino_line(line):
+    line = line.strip()
+    if not line.startswith('WX,'):
+        return None
+    fields = {}
+    for part in line[3:].split(','):
+        if '=' not in part:
+            continue
+        key, val = part.split('=', 1)
+        key, val = key.strip(), val.strip()
+        if key not in _ARDUINO_FIELDS or val == '':
+            continue
+        try:
+            fields[key] = int(val) if key == 'lightning_strikes' else float(val)
+        except ValueError:
+            continue
+    return fields or None
 
 
 def list_readings(limit=20):

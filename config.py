@@ -9,6 +9,8 @@ KISS_PORT   = 8001
 LLM_URL     = "http://127.0.0.1:8000/v1/chat/completions"
 LLM_MODEL   = "qwen2.5-coder:1.5b"
 MESH_PORT   = "/dev/ttyACM0"
+ARDUINO_PORT = "/dev/ttyUSB0"
+ARDUINO_BAUD = 9600
 
 STATION_GRID     = "EL99mc"
 STATION_ELEV_M    = 10

@@ -9,7 +9,7 @@ import spacecomms as sp
 import weather as wx
 import librarian as lib
 from extensions import socketio
-from config import MYCALL, KISS_HOST, KISS_PORT, LLM_URL, LLM_MODEL, MESH_PORT
+from config import MYCALL, KISS_HOST, KISS_PORT, LLM_URL, LLM_MODEL, MESH_PORT, ARDUINO_PORT, ARDUINO_BAUD
 
 private_bp = Blueprint('private', __name__)
 
@@ -101,6 +101,30 @@ def mesh_connect():
                 time.sleep(2)
             time.sleep(30)  # poll alive
         except Exception:
+            time.sleep(10)
+
+# ── Arduino Nano sensor ingest (BME280 + AS3935, Phase 4/6) ────────────────
+# Separate USB-serial device from the Meshtastic node above (FTDI FT232 vs
+# the RAK4631's CDC-ACM) — confirmed via `udevadm`/`lsusb` before wiring this
+# up, no port conflict. Same reconnect-on-failure shape as mesh_connect().
+
+def arduino_monitor():
+    log = logging.getLogger('arduino')
+    while True:
+        try:
+            import serial
+            with serial.Serial(ARDUINO_PORT, ARDUINO_BAUD, timeout=5) as ser:
+                log.warning('Arduino serial monitor started on %s', ARDUINO_PORT)
+                while True:
+                    raw = ser.readline()
+                    if not raw:
+                        continue
+                    line = raw.decode('ascii', errors='ignore')
+                    fields = wx.parse_arduino_line(line)
+                    if fields:
+                        wx.log_reading(**fields, source='arduino', tier=1, logged_by='arduino-nano')
+        except Exception as e:
+            log.warning('Arduino serial error: %s — retrying in 10s', e)
             time.sleep(10)
 
 # ── KISS / AX.25 ──────────────────────────────────────────────────────────
