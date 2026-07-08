@@ -12,6 +12,12 @@ MESH_PORT   = "/dev/ttyACM0"
 ARDUINO_PORT = "/dev/ttyUSB0"
 ARDUINO_BAUD = 9600
 
+# Phase 7 "hear yourself on the waterfall" demo — the box's idle webcam mic,
+# deliberately NOT the Digirig/CM108 (that device is held exclusive by
+# direwolf.service; a second concurrent arecord open fails "Device or
+# resource busy" — confirmed directly, not assumed).
+WATERFALL_AUDIO_DEVICE = "plughw:CARD=SPCA6350,DEV=0"
+
 STATION_GRID     = "EL99mc"
 STATION_ELEV_M    = 10
 SPACE_DATA_DIR    = Path(__file__).parent / "space_data"

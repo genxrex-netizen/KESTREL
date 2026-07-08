@@ -58,9 +58,13 @@ TRACKS = {
         "missing": [
             "Technician license question pool (ZIM/PDF)",
             "band plan explorer",
-            "\"hear yourself on the waterfall\" (live RX view, not static content)",
-            "Morse trainer (interactive tool, not static content)",
             "Sky Scan star tool — paused, hardware-gated (see Phase 5)",
+        ],
+        "tools": [
+            {"title": "Morse Code Trainer", "href": "edu/morse",
+             "blurb": "Practice sending (keyer) and copying (audio) Morse in the browser — no hardware needed."},
+            {"title": "Hear Yourself on the Waterfall", "href": "edu/waterfall",
+             "blurb": "Live audio spectrogram from the box's mic — see what a signal waterfall actually looks like."},
         ],
     },
 }
@@ -97,7 +101,8 @@ def track(name):
             "summary": summary,
             "href": f"/content/{Path(path).stem}",
         })
-    return {"label": spec["label"], "blurb": spec["blurb"], "items": items, "missing": spec["missing"]}
+    return {"label": spec["label"], "blurb": spec["blurb"], "items": items,
+            "missing": spec["missing"], "tools": spec.get("tools", [])}
 
 
 def all_tracks():

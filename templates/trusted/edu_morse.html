@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Morse Code Trainer</title>
+<link rel="stylesheet" href="/static/gobox.css">
+<style>
+.morse-tabs{display:flex;gap:8px;margin-bottom:14px}
+.morse-tab{background:var(--chip);border:1px solid var(--line);border-radius:6px;padding:6px 14px;cursor:pointer;font-weight:700;font-size:12px}
+.morse-tab.active{background:var(--acc);color:var(--bg)}
+.morse-panel{display:none}
+.morse-panel.active{display:block}
+.morse-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.morse-target{font-family:monospace;font-size:22px;letter-spacing:6px;padding:10px;background:var(--bg);border:1px solid var(--line);border-radius:6px;min-height:1.4em}
+.morse-target .ok{color:var(--ok)}
+.morse-target .bad{color:var(--err)}
+.key-btn{width:100%;max-width:280px;height:90px;font-size:16px;font-weight:700;border-radius:8px;border:2px solid var(--acc);background:var(--chip);color:var(--ink);cursor:pointer;user-select:none;touch-action:none}
+.key-btn:active,.key-btn.keyed{background:var(--acc);color:var(--bg)}
+.decode-out{font-family:monospace;font-size:20px;padding:10px;background:var(--bg);border:1px solid var(--line);border-radius:6px;min-height:2em;word-break:break-all}
+.code-buf{font-family:monospace;color:var(--mut);font-size:14px;min-height:1.2em}
+input[type=text]{background:var(--bg);border:1px solid var(--line);color:var(--ink);padding:6px 8px;border-radius:4px;font-family:monospace;font-size:16px}
+input[type=range]{width:180px}
+button.act{background:var(--acc);color:var(--bg);border:none;border-radius:4px;padding:8px 16px;font-weight:700;cursor:pointer}
+.score{font-size:13px;color:var(--mut)}
+</style>
+</head>
+<body data-tier="trusted">
+<header>
+  <div class="brand">
+    <h1>KO4KKS <span class="acc-text">GOBOX</span></h1>
+    <div class="tagline">EL98 · OFFLINE SERVER · FIELD OPS</div>
+  </div>
+  <div class="tier-switch" style="margin-left:auto">
+    <a class="tier-btn" href="/">PRIVATE</a>
+    <a class="tier-btn active" href="/t/">▮ TRUSTED</a>
+    <a class="tier-btn" href="/g/">GUEST</a>
+  </div>
+</header>
+<main class="main">
+<div class="page-title">Morse Code Trainer</div>
+<div class="sub" style="margin-bottom:16px"><a href="/t/edu">&larr; Back to Education Portal</a> — HAM STEM Incubator</div>
+
+<div class="morse-tabs">
+  <div class="morse-tab active" data-panel="copy">Copy Practice</div>
+  <div class="morse-tab" data-panel="send">Send Practice (Keyer)</div>
+</div>
+
+<div class="panel morse-panel active" id="panel-copy">
+  <div class="morse-row">
+    <label>Speed (WPM): <input type="range" id="copy-wpm" min="5" max="30" value="15"><span id="copy-wpm-val">15</span></label>
+    <label>Length: <input type="range" id="copy-len" min="3" max="10" value="5"><span id="copy-len-val">5</span></label>
+    <button class="act" id="copy-play">Play</button>
+  </div>
+  <div class="morse-target" id="copy-target">Press Play to hear a sequence.</div>
+  <div class="morse-row" style="margin-top:10px">
+    <input type="text" id="copy-input" placeholder="Type what you heard" autocomplete="off">
+    <button class="act" id="copy-check">Check</button>
+  </div>
+  <div class="score" id="copy-score">Score: 0 / 0</div>
+</div>
+
+<div class="panel morse-panel" id="panel-send">
+  <div class="morse-row">
+    <label>Your unit length (ms): <input type="range" id="send-unit" min="40" max="240" value="100"><span id="send-unit-val">100</span></label>
+    <button class="act" id="send-reset">Reset</button>
+  </div>
+  <div class="morse-row">
+    <button class="key-btn" id="key-btn">HOLD TO KEY<br>(or hold Space)</button>
+  </div>
+  <div class="code-buf" id="code-buf">&nbsp;</div>
+  <div class="decode-out" id="decode-out">&nbsp;</div>
+</div>
+
+</main>
+<script>
+const MORSE = {
+  A:'.-',B:'-...',C:'-.-.',D:'-..',E:'.',F:'..-.',G:'--.',H:'....',I:'..',J:'.---',
+  K:'-.-',L:'.-..',M:'--',N:'-.',O:'---',P:'.--.',Q:'--.-',R:'.-.',S:'...',T:'-',
+  U:'..-',V:'...-',W:'.--',X:'-..-',Y:'-.--',Z:'--..',
+  0:'-----',1:'.----',2:'..---',3:'...--',4:'....-',5:'.....',6:'-....',7:'--...',8:'---..',9:'----.'
+};
+const REVERSE_MORSE = Object.fromEntries(Object.entries(MORSE).map(([k,v]) => [v,k]));
+const CHARSET = Object.keys(MORSE);
+
+// ── Tabs ──────────────────────────────────────────────────────────────────
+document.querySelectorAll('.morse-tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.morse-tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.morse-panel').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('panel-' + tab.dataset.panel).classList.add('active');
+  });
+});
+
+// ── Shared audio ──────────────────────────────────────────────────────────
+let actx = null;
+function audioCtx(){
+  if(!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+  return actx;
+}
+let toneOsc = null, toneGain = null;
+function toneOn(){
+  const ctx = audioCtx();
+  toneOsc = ctx.createOscillator();
+  toneGain = ctx.createGain();
+  toneOsc.frequency.value = 600;
+  toneGain.gain.setValueAtTime(0, ctx.currentTime);
+  toneGain.gain.linearRampToValueAtTime(0.3, ctx.currentTime + 0.005);
+  toneOsc.connect(toneGain).connect(ctx.destination);
+  toneOsc.start();
+}
+function toneOff(){
+  if(!toneOsc) return;
+  const ctx = audioCtx();
+  toneGain.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.005);
+  toneOsc.stop(ctx.currentTime + 0.01);
+  toneOsc = null; toneGain = null;
+}
+
+// ── Copy practice ───────────────────────────────────────────────────────
+const copyWpm = document.getElementById('copy-wpm');
+const copyLen = document.getElementById('copy-len');
+copyWpm.addEventListener('input', () => document.getElementById('copy-wpm-val').textContent = copyWpm.value);
+copyLen.addEventListener('input', () => document.getElementById('copy-len-val').textContent = copyLen.value);
+
+let copyTarget = '';
+let copyScore = {right: 0, total: 0};
+
+function sleep(ms){ return new Promise(r => setTimeout(r, ms)); }
+
+async function playSequence(text, wpm){
+  const unit = 1200 / wpm; // ms per dit
+  for(const ch of text){
+    const code = MORSE[ch];
+    if(!code) continue;
+    for(const sym of code){
+      toneOn();
+      await sleep(sym === '.' ? unit : unit * 3);
+      toneOff();
+      await sleep(unit); // intra-char gap
+    }
+    await sleep(unit * 2); // total inter-char gap = 3 units
+  }
+}
+
+document.getElementById('copy-play').addEventListener('click', async () => {
+  const len = parseInt(copyLen.value, 10);
+  copyTarget = Array.from({length: len}, () => CHARSET[Math.floor(Math.random() * CHARSET.length)]).join('');
+  document.getElementById('copy-target').textContent = 'Playing…';
+  document.getElementById('copy-input').value = '';
+  await playSequence(copyTarget, parseInt(copyWpm.value, 10));
+  document.getElementById('copy-target').textContent = Array.from({length: copyTarget.length}, () => '?').join(' ');
+});
+
+document.getElementById('copy-check').addEventListener('click', () => {
+  const guess = document.getElementById('copy-input').value.toUpperCase().trim();
+  const target = document.getElementById('copy-target');
+  let right = 0;
+  const spans = [];
+  for(let i = 0; i < copyTarget.length; i++){
+    const correct = guess[i] === copyTarget[i];
+    if(correct) right++;
+    spans.push(`<span class="${correct ? 'ok' : 'bad'}">${copyTarget[i] || ''}</span>`);
+  }
+  target.innerHTML = spans.join(' ');
+  copyScore.right += right;
+  copyScore.total += copyTarget.length;
+  document.getElementById('copy-score').textContent = `Score: ${copyScore.right} / ${copyScore.total}`;
+});
+
+// ── Send practice (keyer) ──────────────────────────────────────────────
+const sendUnit = document.getElementById('send-unit');
+sendUnit.addEventListener('input', () => document.getElementById('send-unit-val').textContent = sendUnit.value);
+
+let keyDownAt = null;
+let codeBuf = '';
+let decodedText = '';
+let charTimer = null, wordTimer = null;
+
+function unit(){ return parseInt(sendUnit.value, 10); }
+
+function decodeBuffered(){
+  if(!codeBuf) return;
+  decodedText += REVERSE_MORSE[codeBuf] || '?';
+  codeBuf = '';
+  render();
+}
+
+function render(){
+  document.getElementById('code-buf').textContent = codeBuf || ' ';
+  document.getElementById('decode-out').textContent = decodedText || ' ';
+}
+
+function keyDown(){
+  if(keyDownAt !== null) return; // already down (avoid key-repeat)
+  keyDownAt = performance.now();
+  clearTimeout(charTimer); clearTimeout(wordTimer);
+  toneOn();
+  document.getElementById('key-btn').classList.add('keyed');
+}
+
+function keyUp(){
+  if(keyDownAt === null) return;
+  const dur = performance.now() - keyDownAt;
+  keyDownAt = null;
+  toneOff();
+  document.getElementById('key-btn').classList.remove('keyed');
+  codeBuf += (dur < unit() * 2) ? '.' : '-';
+  render();
+  // Schedule boundary decode if the operator pauses instead of sending more.
+  charTimer = setTimeout(decodeBuffered, unit() * 3);
+  wordTimer = setTimeout(() => { decodeBuffered(); decodedText += ' '; render(); }, unit() * 7);
+}
+
+const keyBtn = document.getElementById('key-btn');
+keyBtn.addEventListener('mousedown', keyDown);
+keyBtn.addEventListener('mouseup', keyUp);
+keyBtn.addEventListener('mouseleave', () => { if(keyDownAt !== null) keyUp(); });
+keyBtn.addEventListener('touchstart', e => { e.preventDefault(); keyDown(); });
+keyBtn.addEventListener('touchend', e => { e.preventDefault(); keyUp(); });
+document.addEventListener('keydown', e => { if(e.code === 'Space' && document.getElementById('panel-send').classList.contains('active')){ e.preventDefault(); keyDown(); } });
+document.addEventListener('keyup', e => { if(e.code === 'Space'){ e.preventDefault(); keyUp(); } });
+
+document.getElementById('send-reset').addEventListener('click', () => {
+  codeBuf = ''; decodedText = '';
+  clearTimeout(charTimer); clearTimeout(wordTimer);
+  render();
+});
+</script>
+</body>
+</html>

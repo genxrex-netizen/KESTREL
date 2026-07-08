@@ -179,3 +179,11 @@ def edu_home():
 @trusted_bp.route('/edu/tracks')
 def edu_tracks():
     return jsonify(edu.all_tracks())
+
+@trusted_bp.route('/edu/morse')
+def edu_morse():
+    return render_template('trusted/edu_morse.html')
+
+@trusted_bp.route('/edu/waterfall')
+def edu_waterfall():
+    return render_template('trusted/edu_waterfall.html')

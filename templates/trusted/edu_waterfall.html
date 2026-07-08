@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Waterfall</title>
+<link rel="stylesheet" href="/static/gobox.css">
+<style>
+#wf-wrap{background:#000;border:1px solid var(--line);border-radius:6px;padding:0;overflow:hidden}
+#wf-canvas{display:block;width:100%;height:360px;image-rendering:pixelated}
+.wf-status{font-size:12px;color:var(--mut);margin-top:8px}
+.wf-status.err{color:var(--err)}
+.wf-status.ok{color:var(--ok)}
+.wf-legend{display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-top:4px}
+</style>
+</head>
+<body data-tier="trusted">
+<header>
+  <div class="brand">
+    <h1>KO4KKS <span class="acc-text">GOBOX</span></h1>
+    <div class="tagline">EL98 · OFFLINE SERVER · FIELD OPS</div>
+  </div>
+  <div class="tier-switch" style="margin-left:auto">
+    <a class="tier-btn" href="/">PRIVATE</a>
+    <a class="tier-btn active" href="/t/">▮ TRUSTED</a>
+    <a class="tier-btn" href="/g/">GUEST</a>
+  </div>
+</header>
+<main class="main">
+<div class="page-title">Hear Yourself on the Waterfall</div>
+<div class="sub" style="margin-bottom:16px"><a href="/t/edu">&larr; Back to Education Portal</a> — HAM STEM Incubator</div>
+<p class="sub">Talk, whistle, or key a tone near the box — this is the box's own microphone, not a live radio receiver. It's here to show what a signal waterfall display actually looks like: time scrolls downward, pitch runs left (low) to right (high), brightness is loudness.</p>
+
+<div id="wf-wrap"><canvas id="wf-canvas" width="480" height="360"></canvas></div>
+<div class="wf-legend"><span>60 Hz</span><span>8 kHz</span></div>
+<div class="wf-status" id="wf-status">Connecting…</div>
+
+</main>
+<script src="/static/socket.io.js"></script>
+<script>
+const canvas = document.getElementById('wf-canvas');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+ctx.fillStyle = '#000';
+ctx.fillRect(0, 0, W, H);
+
+function heatColor(v){
+  // 0..1 -> black -> blue -> green -> yellow -> red
+  const stops = [
+    [0.00, [0,0,0]], [0.25, [0,0,150]], [0.5, [0,150,80]],
+    [0.75, [220,200,0]], [1.0, [230,40,20]],
+  ];
+  for(let i = 1; i < stops.length; i++){
+    if(v <= stops[i][0]){
+      const [p0,c0] = stops[i-1], [p1,c1] = stops[i];
+      const t = (v - p0) / (p1 - p0 || 1);
+      const c = c0.map((c0v,idx) => Math.round(c0v + (c1[idx]-c0v)*t));
+      return `rgb(${c[0]},${c[1]},${c[2]})`;
+    }
+  }
+  return 'rgb(230,40,20)';
+}
+
+function drawRow(bins){
+  // Scroll everything down by one row, then paint the new row at the top.
+  ctx.drawImage(canvas, 0, 0, W, H - 1, 0, 1, W, H - 1);
+  const binW = W / bins.length;
+  for(let i = 0; i < bins.length; i++){
+    ctx.fillStyle = heatColor(bins[i]);
+    ctx.fillRect(Math.floor(i * binW), 0, Math.ceil(binW), 1);
+  }
+}
+
+const status = document.getElementById('wf-status');
+const sock = io('/waterfall');
+sock.on('connect', () => { status.textContent = 'Listening…'; status.className = 'wf-status ok'; });
+sock.on('disconnect', () => { status.textContent = 'Disconnected'; status.className = 'wf-status'; });
+sock.on('error', (d) => { status.textContent = 'Error: ' + (d.message || 'capture unavailable'); status.className = 'wf-status err'; });
+sock.on('row', (d) => drawRow(d.bins));
+</script>
+</body>
+</html>

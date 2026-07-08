@@ -7,6 +7,7 @@ from config import SECRET_KEY
 from extensions import socketio
 from models import init_db
 import weather
+import waterfall  # noqa: F401 — registers /waterfall socketio handlers on import
 from blueprints.private import private_bp, agw_monitor, mesh_connect, arduino_monitor
 from blueprints.trusted import trusted_bp
 from blueprints.guest import guest_bp

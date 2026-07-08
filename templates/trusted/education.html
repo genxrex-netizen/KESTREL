@@ -12,6 +12,10 @@
 .zim-card .summary{color:var(--mut);font-size:12px;line-height:1.4}
 .missing-list{color:var(--mut);font-size:11px;margin-top:10px}
 .missing-list .eyebrow{margin-bottom:4px}
+.tool-card{background:var(--bg);border:1px solid var(--acc,var(--line));border-radius:6px;padding:10px;display:flex;flex-direction:column;gap:4px}
+.tool-card a{font-weight:700;text-decoration:none}
+.tool-card .summary{color:var(--mut);font-size:12px;line-height:1.4}
+.tools-eyebrow{margin-top:14px;margin-bottom:6px}
 </style>
 </head>
 <body data-tier="trusted">
@@ -36,6 +40,7 @@
 </main>
 <script>
 function escHtml(s){ return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+const PREFIX = '/t/';
 async function load(){
   const r = await fetch('/t/edu/tracks');
   const j = await r.json();
@@ -53,12 +58,20 @@ async function load(){
         <div class="eyebrow">Not yet acquired</div>
         ${t.missing.map(escHtml).join(' &middot; ')}
       </div>` : '';
+    const tools = (t.tools||[]).length ? `
+      <div class="eyebrow tools-eyebrow">Interactive tools</div>
+      <div class="grid3">${t.tools.map(tool => `
+        <div class="tool-card">
+          <a href="${PREFIX}${tool.href}">${escHtml(tool.title)}</a>
+          <div class="summary">${escHtml(tool.blurb)}</div>
+        </div>`).join('')}</div>` : '';
     return `
       <div class="panel">
         <div class="eyebrow">${escHtml(t.label)}</div>
         <div class="track-blurb sub">${escHtml(t.blurb)}</div>
         <div class="grid3">${cards || '<span class="mut">Nothing indexed for this track yet.</span>'}</div>
         ${missing}
+        ${tools}
       </div>`;
   }).join('');
 }

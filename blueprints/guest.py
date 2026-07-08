@@ -117,3 +117,11 @@ def edu_home():
 @guest_bp.route('/edu/tracks')
 def edu_tracks():
     return jsonify(edu.all_tracks())
+
+@guest_bp.route('/edu/morse')
+def edu_morse():
+    return render_template('guest/edu_morse.html')
+
+@guest_bp.route('/edu/waterfall')
+def edu_waterfall():
+    return render_template('guest/edu_waterfall.html')
