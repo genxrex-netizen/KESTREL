@@ -53,6 +53,20 @@ def emcomm_board():
 def emcomm_board_summary():
     return jsonify(ec.summary())
 
+@guest_bp.route('/emcomm/photo/<int:entry_id>')
+def emcomm_board_photo(entry_id):
+    row = ec.get_activity(entry_id)
+    if not row or not row.get('photo_path'):
+        abort(404)
+    return send_file(ec.PHOTO_DIR / row['photo_path'])
+
+@guest_bp.route('/emcomm/audio/<int:entry_id>')
+def emcomm_board_audio(entry_id):
+    row = ec.get_activity(entry_id)
+    if not row or not row.get('audio_path'):
+        abort(404)
+    return send_file(ec.AUDIO_DIR / row['audio_path'])
+
 
 # ── Space Comms read-only board (Phase 2c) ──────────────────────────────────
 

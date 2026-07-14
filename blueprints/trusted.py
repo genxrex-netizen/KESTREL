@@ -76,6 +76,38 @@ def emcomm_tactical_log():
     socketio.emit('emcomm_log', row)
     return jsonify(row)
 
+@trusted_bp.route('/emcomm/photo', methods=['POST'])
+def emcomm_tactical_photo():
+    try:
+        row = ec.capture_photo_entry('tactical')
+    except RuntimeError as e:
+        return jsonify(error=str(e)), 500
+    socketio.emit('emcomm_log', row)
+    return jsonify(row)
+
+@trusted_bp.route('/emcomm/audio', methods=['POST'])
+def emcomm_tactical_audio():
+    try:
+        row = ec.capture_audio_entry('tactical')
+    except RuntimeError as e:
+        return jsonify(error=str(e)), 500
+    socketio.emit('emcomm_log', row)
+    return jsonify(row)
+
+@trusted_bp.route('/emcomm/photo/<int:entry_id>')
+def emcomm_tactical_photo_file(entry_id):
+    row = ec.get_activity(entry_id)
+    if not row or not row.get('photo_path'):
+        abort(404)
+    return send_file(ec.PHOTO_DIR / row['photo_path'])
+
+@trusted_bp.route('/emcomm/audio/<int:entry_id>')
+def emcomm_tactical_audio_file(entry_id):
+    row = ec.get_activity(entry_id)
+    if not row or not row.get('audio_path'):
+        abort(404)
+    return send_file(ec.AUDIO_DIR / row['audio_path'])
+
 @trusted_bp.route('/emcomm/message', methods=['POST'])
 def emcomm_tactical_message():
     d = request.get_json(silent=True) or request.form

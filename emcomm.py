@@ -1,6 +1,26 @@
+import subprocess
+import threading
+import uuid
+from pathlib import Path
+
 from models import db, now
+from config import EMCOMM_WEBCAM_DEVICE, WATERFALL_AUDIO_DEVICE
 
 STATUSES = ("sent", "received", "delivered")
+
+PHOTO_DIR = Path(__file__).parent / "data" / "emcomm_photos"
+AUDIO_DIR = Path(__file__).parent / "data" / "emcomm_audio"
+PHOTO_DIR.mkdir(parents=True, exist_ok=True)
+AUDIO_DIR.mkdir(parents=True, exist_ok=True)
+
+AUDIO_NOTE_SECONDS = 10
+
+# Guards our own routes against two concurrent captures of the same type
+# stepping on each other. Doesn't (and can't) stop an external process like
+# waterfall.py's arecord from holding the mic — that shows up as a normal
+# subprocess failure, surfaced to the caller as a capture error.
+_photo_lock = threading.Lock()
+_audio_lock = threading.Lock()
 
 
 def get_incident():
@@ -16,13 +36,49 @@ def set_incident(incident_name, op_period, position, tactical_callsign):
     db.commit()
 
 
-def log_activity(entry, logged_by):
+def log_activity(entry, logged_by, photo_path=None, audio_path=None):
     cur = db.execute(
-        "INSERT INTO emcomm_log (ts, entry, logged_by) VALUES (?,?,?)",
-        (now(), entry.strip(), logged_by),
+        "INSERT INTO emcomm_log (ts, entry, logged_by, photo_path, audio_path) VALUES (?,?,?,?,?)",
+        (now(), entry.strip(), logged_by, photo_path, audio_path),
     )
     db.commit()
     return get_activity(cur.lastrowid)
+
+
+def capture_photo_entry(logged_by):
+    """Grab one frame from the idle USB webcam and log it as its own entry."""
+    filename = f"{uuid.uuid4().hex}.jpg"
+    dest = PHOTO_DIR / filename
+    with _photo_lock:
+        try:
+            subprocess.run(
+                ["ffmpeg", "-f", "v4l2", "-video_size", "640x480", "-i", EMCOMM_WEBCAM_DEVICE,
+                 "-frames:v", "1", "-update", "1", "-y", "-loglevel", "error", str(dest)],
+                check=True, capture_output=True, timeout=5,
+            )
+        except subprocess.CalledProcessError as e:
+            raise RuntimeError(f"Camera capture failed: {e.stderr.decode(errors='replace').strip() or e}")
+        except subprocess.TimeoutExpired:
+            raise RuntimeError("Camera capture timed out")
+    return log_activity("[Photo]", logged_by, photo_path=filename)
+
+
+def capture_audio_entry(logged_by):
+    """Record a short clip from the webcam mic and log it as its own entry."""
+    filename = f"{uuid.uuid4().hex}.wav"
+    dest = AUDIO_DIR / filename
+    with _audio_lock:
+        try:
+            subprocess.run(
+                ["arecord", "-D", WATERFALL_AUDIO_DEVICE, "-f", "S16_LE", "-r", "48000", "-c", "1",
+                 "-d", str(AUDIO_NOTE_SECONDS), "-t", "wav", "-q", str(dest)],
+                check=True, capture_output=True, timeout=AUDIO_NOTE_SECONDS + 5,
+            )
+        except subprocess.CalledProcessError as e:
+            raise RuntimeError(f"Mic capture failed (busy? check waterfall demo): {e.stderr.decode(errors='replace').strip() or e}")
+        except subprocess.TimeoutExpired:
+            raise RuntimeError("Mic capture timed out")
+    return log_activity("[Audio note]", logged_by, audio_path=filename)
 
 
 def get_activity(entry_id):
@@ -36,8 +92,13 @@ def list_activity():
 
 
 def delete_activity(entry_id):
+    row = get_activity(entry_id)
     db.execute("DELETE FROM emcomm_log WHERE id=?", (entry_id,))
     db.commit()
+    if row:
+        for dir_, key in ((PHOTO_DIR, "photo_path"), (AUDIO_DIR, "audio_path")):
+            if row.get(key):
+                (dir_ / row[key]).unlink(missing_ok=True)
 
 
 def create_message(msg_to, msg_from, subject, body, logged_by):

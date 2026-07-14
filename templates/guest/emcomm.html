@@ -42,7 +42,12 @@ async function refresh(){
   document.getElementById('ec-incident-line').textContent =
     `${inc.incident_name || 'No incident set'} — OP ${inc.op_period || '?'} — ${inc.position || '?'} — ${inc.tactical_callsign || '?'}`;
   document.getElementById('ec-log-table').innerHTML = '<tr><th>Time</th><th>Entry</th></tr>' +
-    j.recent_log.map(e => `<tr><td>${e.ts.split('T')[1].split('.')[0]}</td><td>${escHtml(e.entry)}</td></tr>`).join('');
+    j.recent_log.map(e => {
+      let media = '';
+      if(e.photo_path) media = `<br><a href="/g/emcomm/photo/${e.id}" target="_blank"><img src="/g/emcomm/photo/${e.id}" style="max-width:120px;max-height:90px;margin-top:4px;border-radius:4px"></a>`;
+      if(e.audio_path) media = `<br><audio controls src="/g/emcomm/audio/${e.id}" style="height:28px;margin-top:4px"></audio>`;
+      return `<tr><td>${e.ts.split('T')[1].split('.')[0]}</td><td>${escHtml(e.entry)}${media}</td></tr>`;
+    }).join('');
   document.getElementById('ec-msg-table').innerHTML = '<tr><th>Time</th><th>To</th><th>From</th><th>Subject</th><th>Status</th></tr>' +
     j.recent_messages.map(m => `<tr><td>${m.ts.split('T')[1].split('.')[0]}</td><td>${escHtml(m.msg_to)}</td><td>${escHtml(m.msg_from)}</td><td>${escHtml(m.subject)}</td><td><span class="status-badge ${m.status}">${m.status}</span></td></tr>`).join('');
 }

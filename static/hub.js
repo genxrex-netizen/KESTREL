@@ -326,6 +326,24 @@ async function deleteEmcommEntry(id){
   refreshEmcomm();
 }
 
+async function snapEmcommPhoto(){
+  const res = document.getElementById('ec-capture-result');
+  res.textContent = 'Capturing...';
+  const r = await fetch('/emcomm/photo',{method:'POST'});
+  const j = await r.json();
+  res.textContent = j.error ? j.error : '';
+  refreshEmcomm();
+}
+
+async function recordEmcommAudio(){
+  const res = document.getElementById('ec-capture-result');
+  res.textContent = 'Recording (10s)...';
+  const r = await fetch('/emcomm/audio',{method:'POST'});
+  const j = await r.json();
+  res.textContent = j.error ? j.error : '';
+  refreshEmcomm();
+}
+
 async function sendEmcommMessage(){
   const msg_to = document.getElementById('ec-msg-to').value.trim();
   const msg_from = document.getElementById('ec-msg-from').value.trim();
@@ -356,10 +374,15 @@ async function deleteEmcommMessage(id){
 function renderEmcommLogTable(log){
   const table = document.getElementById('ec-log-table');
   table.innerHTML = '<tr><th>Time</th><th>Entry</th><th>By</th><th></th></tr>' +
-    log.map(e => `<tr>
-      <td>${e.ts.split('T')[1].split('.')[0]}</td><td>${escHtml(e.entry)}</td><td>${escHtml(e.logged_by)}</td>
-      <td><button class="btn status-btn" onclick="deleteEmcommEntry(${e.id})">x</button></td>
-    </tr>`).join('');
+    log.map(e => {
+      let media = '';
+      if(e.photo_path) media = `<br><a href="/emcomm/photo/${e.id}" target="_blank"><img src="/emcomm/photo/${e.id}" style="max-width:120px;max-height:90px;margin-top:4px;border-radius:4px"></a>`;
+      if(e.audio_path) media = `<br><audio controls src="/emcomm/audio/${e.id}" style="height:28px;margin-top:4px"></audio>`;
+      return `<tr>
+        <td>${e.ts.split('T')[1].split('.')[0]}</td><td>${escHtml(e.entry)}${media}</td><td>${escHtml(e.logged_by)}</td>
+        <td><button class="btn status-btn" onclick="deleteEmcommEntry(${e.id})">x</button></td>
+      </tr>`;
+    }).join('');
 }
 
 function renderEmcommMsgTable(msgs){

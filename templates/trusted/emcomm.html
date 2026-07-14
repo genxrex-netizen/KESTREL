@@ -25,6 +25,9 @@
   <label>ICS-214 entry</label>
   <input id="log-entry" placeholder="Shelter opened, 12 occupants">
   <button onclick="logEntry()">Log entry</button>
+  <button onclick="snapPhoto()">📷 Snap photo</button>
+  <button onclick="recordAudio()">🎙️ Record audio (10s)</button>
+  <span id="capture-result" style="margin-left:8px;font-size:12px;color:var(--mut)"></span>
 </div>
 <div class="panel">
   <label>ICS-213 message</label>
@@ -68,6 +71,22 @@ async function sendMessage(){
   document.getElementById('msg-body').value='';
   refresh();
 }
+async function snapPhoto(){
+  const res = document.getElementById('capture-result');
+  res.textContent = 'Capturing...';
+  const r = await fetch('/t/emcomm/photo',{method:'POST'});
+  const j = await r.json();
+  res.textContent = j.error ? j.error : '';
+  refresh();
+}
+async function recordAudio(){
+  const res = document.getElementById('capture-result');
+  res.textContent = 'Recording (10s)...';
+  const r = await fetch('/t/emcomm/audio',{method:'POST'});
+  const j = await r.json();
+  res.textContent = j.error ? j.error : '';
+  refresh();
+}
 async function setStatus(id, status){
   await fetch('/t/emcomm/message/'+id+'/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status})});
   refresh();
@@ -77,7 +96,12 @@ async function refresh(){
   const j = await r.json();
   document.getElementById('ec-summary').textContent = `${j.log_count} entries · ${j.message_count} messages`;
   document.getElementById('log-table').innerHTML = '<tr><th>Time</th><th>Entry</th></tr>' +
-    j.recent_log.map(e=>`<tr><td>${e.ts.split('T')[1].split('.')[0]}</td><td>${esc(e.entry)}</td></tr>`).join('');
+    j.recent_log.map(e=>{
+      let media = '';
+      if(e.photo_path) media = `<br><a href="/t/emcomm/photo/${e.id}" target="_blank"><img src="/t/emcomm/photo/${e.id}" style="max-width:120px;max-height:90px;margin-top:4px;border-radius:4px"></a>`;
+      if(e.audio_path) media = `<br><audio controls src="/t/emcomm/audio/${e.id}" style="height:28px;margin-top:4px"></audio>`;
+      return `<tr><td>${e.ts.split('T')[1].split('.')[0]}</td><td>${esc(e.entry)}${media}</td></tr>`;
+    }).join('');
   document.getElementById('msg-table').innerHTML = '<tr><th>Time</th><th>To</th><th>From</th><th>Subject</th><th>Status</th><th></th></tr>' +
     j.recent_messages.map(m=>`<tr><td>${m.ts.split('T')[1].split('.')[0]}</td><td>${esc(m.msg_to)}</td><td>${esc(m.msg_from)}</td><td>${esc(m.subject)}</td>` +
       `<td><span class="status-badge ${m.status}">${m.status}</span></td>` +

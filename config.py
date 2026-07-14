@@ -18,6 +18,13 @@ ARDUINO_BAUD = 9600
 # resource busy" — confirmed directly, not assumed).
 WATERFALL_AUDIO_DEVICE = "plughw:CARD=SPCA6350,DEV=0"
 
+# EMCOMM log photo/audio-note capture (Phase 2b) — same physical SPCA6350
+# webcam as WATERFALL_AUDIO_DEVICE above (video side). Only opened for the
+# moment it takes to grab a snapshot/clip, so it doesn't fight the waterfall
+# demo except during the rare overlap of both firing at once (surfaced to the
+# user as a capture error, not silently retried).
+EMCOMM_WEBCAM_DEVICE = "/dev/video0"
+
 STATION_GRID     = "EL99mc"
 STATION_ELEV_M    = 10
 SPACE_DATA_DIR    = Path(__file__).parent / "space_data"

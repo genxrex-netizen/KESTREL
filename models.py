@@ -79,6 +79,10 @@ def init_db():
             logged_by TEXT
         )
     """)
+    # photo/audio-note capture (Phase 2b follow-up) — ALTER TABLE since emcomm_log
+    # already exists in production with rows in it, same pattern as wx_reading below.
+    _ensure_column("emcomm_log", "photo_path", "TEXT")
+    _ensure_column("emcomm_log", "audio_path", "TEXT")
     db.execute("""
         CREATE TABLE IF NOT EXISTS emcomm_message (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
