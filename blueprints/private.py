@@ -327,6 +327,12 @@ def aprs_positions():
     hours = request.args.get('hours', 24, type=int)
     return jsonify(positions=aprs.list_positions(hours))
 
+@private_bp.route('/aprs/threads')
+def aprs_threads():
+    hours = request.args.get('hours', 24, type=int)
+    limit = request.args.get('limit', 100, type=int)
+    return jsonify(threads=aprs.list_threads(hours, limit))
+
 @private_bp.route('/data/maps/<path:filename>')
 def map_tiles(filename):
     # send_file's default conditional=True serves Range requests (206

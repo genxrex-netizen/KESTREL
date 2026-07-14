@@ -195,6 +195,11 @@ def init_db():
     db.execute("CREATE INDEX IF NOT EXISTS idx_aprs_packets_received_at ON aprs_packets (received_at)")
     _ensure_column("aprs_packets", "lat", "REAL")
     _ensure_column("aprs_packets", "lon", "REAL")
+    # addressee + msg_num (Phase 8 ack-tracking follow-up) — the {NNN} sequence
+    # number and message/ack destination were previously parsed then discarded;
+    # needed to correlate a message with its matching ack/rej.
+    _ensure_column("aprs_packets", "addressee", "TEXT")
+    _ensure_column("aprs_packets", "msg_num", "TEXT")
     db.commit()
 
 
