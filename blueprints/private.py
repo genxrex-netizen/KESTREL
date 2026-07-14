@@ -207,7 +207,13 @@ def _next_msg_seq():
 def aprs_msg_info(src, dst, msg, num=None):
     if num is None:
         num = _next_msg_seq()
-    return f':{dst.upper()[:9].ljust(9)}:{msg}{{{num:03d}}}'
+    # No trailing '}' — matches aprs-ack.py's own inbound regex and
+    # classify_packet's msg_num extraction, both of which expect the message-ID
+    # suffix to end the info field with no closing brace. The previous
+    # '{{{num:03d}}}' emitted a spurious trailing '}' ('{001}' instead of
+    # '{001'), which is why outbound messages never got a msg_num parsed back
+    # out — found via the first live ack-tracking round trip.
+    return f':{dst.upper()[:9].ljust(9)}:{msg}{{{num:03d}'
 
 # ── Weather (Phase 4) ────────────────────────────────────────────────────
 
