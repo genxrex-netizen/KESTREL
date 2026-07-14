@@ -12,7 +12,7 @@ try {
     el.innerHTML = `<span class="ts">${pkt.ts}</span><span class="call">${pkt.from}&rarr;${pkt.to}</span> <span class="data">${escHtml(pkt.msg)}</span>${pkt.snr ? ` <span style="color:#8b949e">[SNR ${pkt.snr}]</span>` : ''}`;
     feed.prepend(el);
   });
-  sock.on('aprs', pkt => { prependAprsPacket(pkt); });
+  sock.on('aprs', pkt => { prependAprsPacket(pkt); updateAprsMapMarker(pkt); });
   sock.on('fd_qso', () => { if(currentMode==='fieldday') refreshFieldDay(); });
   sock.on('fd_qso_deleted', () => { if(currentMode==='fieldday') refreshFieldDay(); });
   sock.on('emcomm_log', () => { if(currentMode==='emcomm') refreshEmcomm(); });
@@ -236,7 +236,61 @@ function setAprsView(view, btn){
   });
   document.getElementById('aprs-view-live').style.display = view === 'live' ? 'grid' : 'none';
   document.getElementById('aprs-view-stations').style.display = view === 'stations' ? 'block' : 'none';
+  document.getElementById('aprs-view-map').style.display = view === 'map' ? 'block' : 'none';
   if(view === 'stations') loadAprsStationCards();
+  if(view === 'map'){ initAprsMap(); loadAprsPositions(); }
+}
+
+// ── APRS offline station map (Leaflet + local PMTiles basemap) ─────────────
+let aprsMap = null;
+let aprsMapMarkers = {};  // callsign -> L.CircleMarker
+
+function initAprsMap(){
+  if(aprsMap) { setTimeout(() => aprsMap.invalidateSize(), 0); return; }
+  aprsMap = L.map('aprs-map', { attributionControl: true }).setView([29.05, -81.15], 10);
+  const tiles = protomapsL.leafletLayer({
+    url: '/data/maps/volusia.pmtiles',
+    flavor: 'dark',
+    maxDataZoom: 15,
+    attribution: '&copy; <a href="https://openstreetmap.org/copyright">OpenStreetMap</a> contributors, offline extract via Protomaps',
+  });
+  tiles.addTo(aprsMap);
+  setTimeout(() => aprsMap.invalidateSize(), 0);
+}
+
+function aprsMarkerPopup(p){
+  return `<b>${escHtml(p.callsign)}</b> <span class="mut">(${escHtml(p.packet_type || 'position')})</span><br>` +
+         `${escHtml(p.comment || '')}<br>` +
+         `<span class="mut">${escHtml(aprsAbsTime(p.received_at))}</span>`;
+}
+
+function upsertAprsMarker(p){
+  if(p.lat == null || p.lon == null) return;
+  const existing = aprsMapMarkers[p.callsign];
+  if(existing){
+    existing.setLatLng([p.lat, p.lon]);
+    existing.setPopupContent(aprsMarkerPopup(p));
+  } else {
+    const m = L.circleMarker([p.lat, p.lon], {
+      radius: 7, weight: 2, color: '#f2a33c', fillColor: '#f2a33c', fillOpacity: 0.5,
+    }).bindPopup(aprsMarkerPopup(p));
+    m.addTo(aprsMap);
+    aprsMapMarkers[p.callsign] = m;
+  }
+}
+
+async function loadAprsPositions(){
+  if(!aprsMap) return;
+  try{
+    const r = await fetch('/aprs/positions?hours=24');
+    const j = await r.json();
+    (j.positions || []).forEach(upsertAprsMarker);
+  } catch(e){ console.warn('loadAprsPositions failed', e); }
+}
+
+function updateAprsMapMarker(pkt){
+  if(!aprsMap || pkt.lat == null || pkt.lon == null) return;
+  upsertAprsMarker(pkt);
 }
 
 function updateAprsComposeFields(){

@@ -193,6 +193,8 @@ def init_db():
     """)
     db.execute("CREATE INDEX IF NOT EXISTS idx_aprs_packets_callsign ON aprs_packets (callsign)")
     db.execute("CREATE INDEX IF NOT EXISTS idx_aprs_packets_received_at ON aprs_packets (received_at)")
+    _ensure_column("aprs_packets", "lat", "REAL")
+    _ensure_column("aprs_packets", "lon", "REAL")
     db.commit()
 
 

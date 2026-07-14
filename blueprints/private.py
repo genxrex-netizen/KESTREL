@@ -1,5 +1,6 @@
 import struct, socket, threading, time
 import re, subprocess, logging
+from pathlib import Path
 import requests
 from flask import Blueprint, request, jsonify, render_template, Response, abort, redirect, send_file
 
@@ -13,6 +14,8 @@ from extensions import socketio
 from config import MYCALL, KISS_HOST, KISS_PORT, LLM_URL, LLM_MODEL, MESH_PORT, ARDUINO_PORT, ARDUINO_BAUD
 
 private_bp = Blueprint('private', __name__)
+
+MAPS_DIR = Path(__file__).parent.parent / "data" / "maps"
 
 # ── AGWPE ─────────────────────────────────────────────────────────────────
 
@@ -317,6 +320,21 @@ def aprs_station_detail(callsign):
     if data is None:
         return jsonify(error='station not found in last 24h'), 404
     return jsonify(data)
+
+@private_bp.route('/aprs/positions')
+def aprs_positions():
+    hours = request.args.get('hours', 24, type=int)
+    return jsonify(positions=aprs.list_positions(hours))
+
+@private_bp.route('/data/maps/<path:filename>')
+def map_tiles(filename):
+    # send_file's default conditional=True serves Range requests (206
+    # Partial Content) — required by the PMTiles reader, which fetches
+    # only the byte ranges it needs rather than the whole ~100MB archive.
+    path = (MAPS_DIR / filename).resolve()
+    if MAPS_DIR.resolve() not in path.parents or not path.is_file():
+        abort(404)
+    return send_file(path)
 
 @private_bp.route('/wx/send', methods=['POST'])
 def send_wx():

@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>KO4KKS Hub</title>
 <script src="/static/socket.io.js"></script>
+<link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="/static/gobox.css">
 </head>
 <body data-tier="private">
@@ -39,6 +40,7 @@
   <div class="row" style="margin-bottom:12px">
     <button class="btn aprs-view-btn active" style="background:var(--acc);color:var(--btn-fg);flex:0;white-space:nowrap" onclick="setAprsView('live',this)">Live</button>
     <button class="btn aprs-view-btn" style="background:var(--chip);color:var(--mut);flex:0;white-space:nowrap" onclick="setAprsView('stations',this)">By Station</button>
+    <button class="btn aprs-view-btn" style="background:var(--chip);color:var(--mut);flex:0;white-space:nowrap" onclick="setAprsView('map',this)">Map</button>
     <span style="flex:1"></span>
   </div>
 
@@ -128,6 +130,15 @@
 
   <div id="aprs-view-stations" style="display:none">
     <div id="aprs-station-cards"></div>
+  </div>
+
+  <div id="aprs-view-map" style="display:none">
+    <div class="panel" style="padding:0;overflow:hidden">
+      <div id="aprs-map"></div>
+    </div>
+    <div style="font-size:11px;color:var(--mut);margin-top:6px">
+      Offline basemap (OpenStreetMap via Protomaps, Volusia-area extract) — no internet required. Markers: last known position per station heard in the last 24h.
+    </div>
   </div>
 </div>
 
@@ -416,6 +427,8 @@ document.getElementById('jellyfin-open-link').href = location.hostname.endsWith(
   ? 'https://media.ko4kks.radio/'
   : 'http://' + location.hostname + ':8096/';
 </script>
+<script src="/static/vendor/leaflet/leaflet.js"></script>
+<script src="/static/vendor/protomaps-leaflet/protomaps-leaflet.js"></script>
 <script src="/static/hub.js"></script>
 </body>
 </html>

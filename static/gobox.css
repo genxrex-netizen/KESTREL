@@ -106,6 +106,14 @@ tr.dupe { opacity: 0.5; text-decoration: line-through; }
 .aprs-side-col { display: flex; flex-direction: column; gap: 12px; }
 @media (max-width: 900px) { .aprs-grid { grid-template-columns: 1fr; } }
 
+#aprs-map { height: 560px; width: 100%; background: var(--panel2); }
+.leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--panel); color: var(--ink); }
+.leaflet-popup-content { font-size: 12px; line-height: 1.5; }
+.leaflet-popup-content b { color: var(--acc); }
+.leaflet-container { font-family: inherit; }
+.leaflet-bar a { background: var(--panel); color: var(--ink); border-color: var(--line); }
+.leaflet-bar a:hover { background: var(--panel2); }
+
 .station-card { border: 1px solid var(--line); border-radius: 6px; margin-bottom: 8px; overflow: hidden; }
 .station-card-head {
   padding: 10px 12px; cursor: pointer; display: flex; align-items: center; gap: 10px;

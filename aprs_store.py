@@ -74,11 +74,13 @@ def log_packet(callsign, direction, path, raw_line, info):
         "path": path or "",
         "raw_line": raw_line,
         "raw_parsed": json.dumps(parsed),
+        "lat": parsed["lat"],
+        "lon": parsed["lon"],
         "received_at": now(),
     }
     cur = db.execute(
-        "INSERT INTO aprs_packets (callsign, direction, packet_type, comment, path, raw_line, raw_parsed, received_at) "
-        "VALUES (:callsign,:direction,:packet_type,:comment,:path,:raw_line,:raw_parsed,:received_at)",
+        "INSERT INTO aprs_packets (callsign, direction, packet_type, comment, path, raw_line, raw_parsed, lat, lon, received_at) "
+        "VALUES (:callsign,:direction,:packet_type,:comment,:path,:raw_line,:raw_parsed,:lat,:lon,:received_at)",
         row,
     )
     db.commit()
@@ -124,6 +126,29 @@ def list_stations(hours=24):
         d["packet_type"] = last["packet_type"] if last else "unknown"
         stations.append(d)
     return stations
+
+
+def list_positions(hours=24):
+    """Latest known lat/lon per station heard in the window — one row per
+    callsign, the most recent packet that actually carried a position (a
+    station's later message/status packets shouldn't blank out its last
+    known fix)."""
+    since = (datetime.utcnow() - timedelta(hours=hours)).isoformat()
+    rows = db.execute(
+        """
+        SELECT callsign, lat, lon, comment, packet_type, received_at
+        FROM aprs_packets
+        WHERE received_at >= ? AND lat IS NOT NULL AND lon IS NOT NULL
+          AND id IN (
+            SELECT MAX(id) FROM aprs_packets
+            WHERE received_at >= ? AND lat IS NOT NULL AND lon IS NOT NULL
+            GROUP BY callsign
+          )
+        ORDER BY received_at DESC
+        """,
+        (since, since),
+    ).fetchall()
+    return [dict(r) for r in rows]
 
 
 def station_detail(callsign, hours=24):
