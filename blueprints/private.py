@@ -8,6 +8,7 @@ import emcomm as ec
 import spacecomms as sp
 import weather as wx
 import librarian as lib
+import aprs_store as aprs
 from extensions import socketio
 from config import MYCALL, KISS_HOST, KISS_PORT, LLM_URL, LLM_MODEL, MESH_PORT, ARDUINO_PORT, ARDUINO_BAUD
 
@@ -33,30 +34,37 @@ def agw_recv_all(sock, n):
         buf += chunk
     return buf
 
-_PKT_RE = re.compile(r'^\[0[L.H]\d*\]\s+(.+?)>([^,:]+)[,:](.*)$')
+_PKT_RE = re.compile(r'^\[0[L.H]\d*\]\s+(.+?)>([^:]+):(.*)$')
 
 def agw_monitor():
     log = logging.getLogger('agw')
     while True:
         try:
             proc = subprocess.Popen(
-                ['journalctl', '-fu', 'direwolf', '--output=cat'],
+                ['journalctl', '-fu', 'direwolf', '--output=cat', '-n', '0'],
                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
             )
             log.warning('Direwolf journal tailer started')
             for line in proc.stdout:
                 m = _PKT_RE.match(line.strip())
                 if m:
-                    call_from, call_to, info = m.group(1), m.group(2), m.group(3)
-                    if call_from.upper() != MYCALL.upper():
-                        wx_fields = wx.parse_aprs_wx(info.strip())
+                    call_from, dest_and_path, info = m.group(1), m.group(2), m.group(3)
+                    info = info.strip()
+                    path_parts = dest_and_path.split(',')
+                    call_to = path_parts[0]
+                    path = ','.join(path_parts[1:])
+                    direction = 'tx' if call_from.upper() == MYCALL.upper() else 'rx'
+                    if direction == 'rx':
+                        wx_fields = wx.parse_aprs_wx(info)
                         if wx_fields:
                             wx.log_reading(**wx_fields, source='aprs', source_id=call_from.upper(),
                                             tier=2, logged_by='aprs-rx')
+                    row = aprs.log_packet(call_from, direction, path, line.strip(), info)
                     socketio.emit('aprs', {
+                        **row,
                         'from': call_from,
                         'to':   call_to,
-                        'data': info.strip(),
+                        'data': info,
                         'ts':   time.strftime('%H:%M:%S'),
                     })
         except Exception as e:
@@ -169,7 +177,32 @@ def kiss_send(frame_bytes):
     s.sendall(payload)
     s.close()
 
-def aprs_msg_info(src, dst, msg, num=1):
+def _to_aprs_lat(lat):
+    hemi = 'N' if lat >= 0 else 'S'
+    a = abs(lat)
+    deg = int(a)
+    minutes = (a - deg) * 60
+    return f'{deg:02d}{minutes:05.2f}{hemi}'
+
+def _to_aprs_lon(lon):
+    hemi = 'E' if lon >= 0 else 'W'
+    a = abs(lon)
+    deg = int(a)
+    minutes = (a - deg) * 60
+    return f'{deg:03d}{minutes:05.2f}{hemi}'
+
+_msg_seq = 0
+_msg_seq_lock = threading.Lock()
+
+def _next_msg_seq():
+    global _msg_seq
+    with _msg_seq_lock:
+        _msg_seq = (_msg_seq % 999) + 1
+        return _msg_seq
+
+def aprs_msg_info(src, dst, msg, num=None):
+    if num is None:
+        num = _next_msg_seq()
     return f':{dst.upper()[:9].ljust(9)}:{msg}{{{num:03d}}}'
 
 # ── Weather (Phase 4) ────────────────────────────────────────────────────
@@ -219,14 +252,71 @@ def index():
 @private_bp.route('/send', methods=['POST'])
 def send_aprs():
     d = request.json or {}
-    dst = d.get('to', '').strip()
+    dst = d.get('to', '').strip().upper()
     msg = d.get('msg', '').strip()
+    path = d.get('path', 'WIDE1-1,WIDE2-1')
     if not dst or not msg:
         return jsonify(error='Missing to or msg'), 400
+    via = [v for v in path.split(',') if v.strip()] if path else []
     info  = aprs_msg_info(MYCALL, dst, msg)
-    frame = build_ax25_ui(MYCALL, 'APRS', info, via=['WIDE1-1', 'WIDE2-1'])
+    frame = build_ax25_ui(MYCALL, 'APRS', info, via=via)
     kiss_send(frame)
     return jsonify(ok=True)
+
+@private_bp.route('/aprs/send_position', methods=['POST'])
+def send_aprs_position():
+    d = request.json or {}
+    try:
+        lat = float(d.get('lat'))
+        lon = float(d.get('lon'))
+    except (TypeError, ValueError):
+        return jsonify(error='lat/lon required'), 400
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        return jsonify(error='lat/lon out of range'), 400
+    symbol_table = (d.get('symbol_table') or '/')[:1]
+    symbol_code = (d.get('symbol_code') or '-')[:1]
+    comment = (d.get('comment') or '').strip().replace('\n', ' ').replace('\r', '')[:67]
+    aprs_lat, aprs_lon = _to_aprs_lat(lat), _to_aprs_lon(lon)
+    info = f'!{aprs_lat}{symbol_table}{aprs_lon}{symbol_code}{comment}'
+    frame = build_ax25_ui(MYCALL, 'APRS', info, via=['WIDE1-1', 'WIDE2-1'])
+    kiss_send(frame)
+    return jsonify(ok=True, aprs_lat=aprs_lat, aprs_lon=aprs_lon)
+
+@private_bp.route('/aprs/geocode')
+def aprs_geocode():
+    q = (request.args.get('q') or '').strip()
+    if len(q) < 3:
+        return jsonify(error='query too short'), 400
+    try:
+        r = requests.get('https://nominatim.openstreetmap.org/search',
+                          params={'q': q, 'format': 'json', 'limit': 1},
+                          headers={'User-Agent': 'KO4KKS-GoBox/1.0 (ham radio station config)'},
+                          timeout=10)
+        r.raise_for_status()
+        results = r.json()
+    except requests.exceptions.RequestException as e:
+        return jsonify(error=str(e)), 502
+    if not results:
+        return jsonify(error='address not found'), 404
+    top = results[0]
+    return jsonify(lat=float(top['lat']), lon=float(top['lon']), display_name=top.get('display_name', ''))
+
+@private_bp.route('/aprs/packets')
+def aprs_packets():
+    limit = request.args.get('limit', 100, type=int)
+    callsign = request.args.get('callsign')
+    return jsonify(packets=aprs.list_recent(limit, callsign))
+
+@private_bp.route('/aprs/stations')
+def aprs_stations():
+    return jsonify(stations=aprs.list_stations())
+
+@private_bp.route('/aprs/stations/<callsign>')
+def aprs_station_detail(callsign):
+    data = aprs.station_detail(callsign)
+    if data is None:
+        return jsonify(error='station not found in last 24h'), 404
+    return jsonify(data)
 
 @private_bp.route('/wx/send', methods=['POST'])
 def send_wx():

@@ -12,14 +12,7 @@ try {
     el.innerHTML = `<span class="ts">${pkt.ts}</span><span class="call">${pkt.from}&rarr;${pkt.to}</span> <span class="data">${escHtml(pkt.msg)}</span>${pkt.snr ? ` <span style="color:#8b949e">[SNR ${pkt.snr}]</span>` : ''}`;
     feed.prepend(el);
   });
-  sock.on('aprs', pkt => {
-    const feed = document.getElementById('aprs-feed');
-    const el = document.createElement('div');
-    el.className = 'pkt';
-    el.innerHTML = `<span class="ts">${pkt.ts}</span><span class="call">${pkt.from}&rarr;${pkt.to}</span> <span class="data">${escHtml(pkt.data)}</span>`;
-    feed.prepend(el);
-    if (feed.children.length > 200) feed.lastChild.remove();
-  });
+  sock.on('aprs', pkt => { prependAprsPacket(pkt); });
   sock.on('fd_qso', () => { if(currentMode==='fieldday') refreshFieldDay(); });
   sock.on('fd_qso_deleted', () => { if(currentMode==='fieldday') refreshFieldDay(); });
   sock.on('emcomm_log', () => { if(currentMode==='emcomm') refreshEmcomm(); });
@@ -38,6 +31,7 @@ function tab(name, btn){
   btn.classList.add('active');
   if(name==='status') checkStatus();
   if(name==='mesh') loadNodes();
+  if(name==='aprs'){ loadAprsFeed(); loadAprsStations(); }
   if(name==='weather'){ loadWxForecast(); loadWxReadings(); loadWxNarrative(); }
   if(name==='activity'){ loadMode(); loadFdSettings(); loadEmcommIncident(); loadSpaceSettings(); }
 }
@@ -66,16 +60,271 @@ async function loadNodes(){
   ).join('');
 }
 
+// ── APRS (Live Feed / Compose / By Station) ────────────────────────────────
+
+function aprsParseTs(ts){
+  if(!ts) return null;
+  let iso = ts.includes('T') ? ts : ts.replace(' ','T');
+  if(!/[Zz]|[+-]\d{2}:?\d{2}$/.test(iso)) iso += 'Z';
+  const d = new Date(iso);
+  return isNaN(d.getTime()) ? null : d;
+}
+function aprsRelTime(ts){
+  const d = aprsParseTs(ts);
+  if(!d) return '';
+  const diffSec = Math.round((Date.now() - d.getTime())/1000);
+  if(diffSec < 5) return 'just now';
+  if(diffSec < 60) return diffSec+'s ago';
+  const diffMin = Math.round(diffSec/60);
+  if(diffMin < 60) return diffMin+'m ago';
+  const diffHr = Math.round(diffMin/60);
+  if(diffHr < 24) return diffHr+'h ago';
+  return Math.round(diffHr/24)+'d ago';
+}
+function aprsAbsTime(ts){
+  const d = aprsParseTs(ts);
+  return d ? d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) : '';
+}
+
+function renderAprsPacket(p){
+  const div = document.createElement('div');
+  div.className = 'pkt pkt-row';
+  const isTx = p.direction === 'tx';
+  div.innerHTML =
+    `<span class="ts">${escHtml(aprsRelTime(p.received_at))}</span>` +
+    `<span class="call">${escHtml(p.callsign || '?')}</span> ` +
+    `<span class="badge" style="margin-right:6px">${escHtml(p.packet_type || 'unknown')}</span>` +
+    `<span class="${isTx ? 'pkt-tx' : 'pkt-rx'}">${isTx ? 'TX' : 'RX'}</span> ` +
+    `<span class="data">${escHtml((p.comment || '').slice(0, 80))}</span>`;
+  div.onclick = () => {
+    const existing = div.querySelector('.pkt-raw');
+    if(existing){ existing.remove(); return; }
+    let parsed = {};
+    try { parsed = JSON.parse(p.raw_parsed || '{}'); } catch(e){}
+    const raw = document.createElement('pre');
+    raw.className = 'pkt-raw';
+    raw.textContent = (p.raw_line || '') + '\n\n' + JSON.stringify(parsed, null, 2);
+    div.appendChild(raw);
+  };
+  return div;
+}
+
+function prependAprsPacket(p){
+  const feed = document.getElementById('aprs-feed');
+  if(!feed) return;
+  feed.prepend(renderAprsPacket(p));
+  while(feed.children.length > 200) feed.lastChild.remove();
+}
+
+async function loadAprsFeed(){
+  const feed = document.getElementById('aprs-feed');
+  if(!feed) return;
+  feed.innerHTML = '<div class="mut" style="padding:12px">Loading…</div>';
+  try{
+    const r = await fetch('/aprs/packets?limit=200');
+    const j = await r.json();
+    feed.innerHTML = '';
+    (j.packets || []).forEach(p => feed.appendChild(renderAprsPacket(p)));
+    if(!j.packets || !j.packets.length) feed.innerHTML = '<div class="mut" style="padding:12px">Waiting for packets…</div>';
+  } catch(e){
+    feed.innerHTML = '<div class="mut" style="padding:12px">Load failed</div>';
+  }
+}
+
+async function loadAprsStations(){
+  try{
+    const r = await fetch('/aprs/stations');
+    const j = await r.json();
+    const stations = j.stations || [];
+    const countEl = document.getElementById('aprs-station-count');
+    if(countEl) countEl.textContent = stations.length ? `· ${stations.length}` : '';
+    const el = document.getElementById('aprs-stations-list');
+    if(el){
+      el.innerHTML = stations.length ? stations.map(s => `
+        <div style="display:flex;align-items:center;gap:8px;padding:6px 4px;border-bottom:1px solid var(--line);font-size:12px">
+          <span class="call" style="min-width:9ch">${escHtml(s.callsign)}</span>
+          <span class="mut">${s.packet_count} pkts</span>
+          <span style="margin-left:auto;color:var(--mut)">${escHtml(aprsRelTime(s.last_heard))}</span>
+        </div>`).join('') : '<div class="mut">No stations yet</div>';
+    }
+    return stations;
+  } catch(e){ return []; }
+}
+
+function toggleAprsStations(){
+  const el = document.getElementById('aprs-stations-list');
+  const arrow = document.getElementById('aprs-stations-toggle');
+  const show = el.style.display === 'none';
+  el.style.display = show ? 'block' : 'none';
+  arrow.textContent = show ? '▲' : '▼';
+  if(show) loadAprsStations();
+}
+
+function renderAprsStationBreakout(detail){
+  const wrap = document.createElement('div');
+  const last = detail.recent && detail.recent[0];
+  const pathInfo = document.createElement('div');
+  pathInfo.className = 'mut';
+  pathInfo.style.cssText = 'margin-bottom:10px;font-size:12px';
+  pathInfo.textContent = last ? `${detail.callsign} → APRS${last.path ? ' via ' + last.path : ' (direct)'}` : '';
+  wrap.appendChild(pathInfo);
+  const label = document.createElement('div');
+  label.className = 'eyebrow';
+  label.style.marginBottom = '4px';
+  label.textContent = 'Recent traffic';
+  wrap.appendChild(label);
+  if(!detail.recent || !detail.recent.length){
+    const none = document.createElement('div');
+    none.className = 'mut';
+    none.textContent = 'No recent traffic';
+    wrap.appendChild(none);
+  } else {
+    detail.recent.slice(0, 10).forEach(p => wrap.appendChild(renderAprsPacket(p)));
+  }
+  return wrap;
+}
+
+async function loadAprsStationCards(){
+  const container = document.getElementById('aprs-station-cards');
+  if(!container) return;
+  container.innerHTML = '<div class="mut">Loading…</div>';
+  const stations = await loadAprsStations();
+  if(!stations.length){ container.innerHTML = '<div class="mut">No stations heard in last 24h</div>'; return; }
+  container.innerHTML = '';
+  stations.forEach(s => {
+    const card = document.createElement('div');
+    card.className = 'station-card';
+    const head = document.createElement('div');
+    head.className = 'station-card-head';
+    head.innerHTML =
+      `<span class="call" style="min-width:10ch;font-size:15px">${escHtml(s.callsign)}</span>` +
+      `<span class="badge">${escHtml(s.packet_type || 'unknown')}</span>` +
+      `<span class="mut">${s.packet_count} pkts</span>` +
+      `<span style="margin-left:auto">${escHtml(aprsRelTime(s.last_heard))}</span>` +
+      `<span class="mut" style="font-size:11px">${escHtml(aprsAbsTime(s.last_heard))}</span>` +
+      `<span class="mut aprs-card-arrow">▼</span>`;
+    const body = document.createElement('div');
+    body.className = 'station-card-body';
+    body.style.display = 'none';
+    head.onclick = async () => {
+      const show = body.style.display === 'none';
+      body.style.display = show ? 'block' : 'none';
+      head.querySelector('.aprs-card-arrow').textContent = show ? '▲' : '▼';
+      if(show && !body.dataset.loaded){
+        body.innerHTML = '<div class="mut">Loading…</div>';
+        try{
+          const r = await fetch(`/aprs/stations/${encodeURIComponent(s.callsign)}`);
+          const detail = await r.json();
+          body.innerHTML = '';
+          body.appendChild(renderAprsStationBreakout(detail));
+          body.dataset.loaded = '1';
+        } catch(e){ body.innerHTML = '<div class="mut">Load failed</div>'; }
+      }
+    };
+    card.appendChild(head);
+    card.appendChild(body);
+    container.appendChild(card);
+  });
+}
+
+function setAprsView(view, btn){
+  document.querySelectorAll('.aprs-view-btn').forEach(b => {
+    const active = b === btn;
+    b.classList.toggle('active', active);
+    b.style.background = active ? 'var(--acc)' : 'var(--chip)';
+    b.style.color = active ? 'var(--btn-fg)' : 'var(--mut)';
+  });
+  document.getElementById('aprs-view-live').style.display = view === 'live' ? 'grid' : 'none';
+  document.getElementById('aprs-view-stations').style.display = view === 'stations' ? 'block' : 'none';
+  if(view === 'stations') loadAprsStationCards();
+}
+
+function updateAprsComposeFields(){
+  const type = document.getElementById('aprs-msgtype').value;
+  document.getElementById('aprs-field-tocall').style.display = type === 'direct' ? 'block' : 'none';
+  document.getElementById('aprs-field-bulletin').style.display = type === 'broadcast' ? 'block' : 'none';
+  document.getElementById('aprs-field-position').style.display = type === 'position' ? 'block' : 'none';
+  document.getElementById('aprs-field-path').style.display = type === 'position' ? 'none' : 'block';
+  document.getElementById('aprs-msg-label').textContent = type === 'position' ? 'Comment (optional)' : 'Message';
+}
+
+function setAprsPosMode(mode){
+  document.getElementById('aprs-pos-address').style.display = mode === 'address' ? 'block' : 'none';
+  document.getElementById('aprs-pos-coords').style.display = mode === 'coords' ? 'block' : 'none';
+  const addrBtn = document.getElementById('aprs-pos-mode-addr');
+  const coordBtn = document.getElementById('aprs-pos-mode-coord');
+  addrBtn.style.background = mode === 'address' ? 'var(--acc)' : 'var(--chip)';
+  addrBtn.style.color = mode === 'address' ? 'var(--btn-fg)' : 'var(--mut)';
+  coordBtn.style.background = mode === 'coords' ? 'var(--acc)' : 'var(--chip)';
+  coordBtn.style.color = mode === 'coords' ? 'var(--btn-fg)' : 'var(--mut)';
+}
+
+let aprsGeocodeResult = null;
+
+async function geocodeAprsAddress(){
+  const addr = document.getElementById('aprs-address').value.trim();
+  const out = document.getElementById('aprs-geocode-result');
+  aprsGeocodeResult = null;
+  if(addr.length < 3){ out.textContent = 'Enter an address'; return; }
+  out.textContent = 'Locating…';
+  try{
+    const r = await fetch('/aprs/geocode?q=' + encodeURIComponent(addr));
+    const j = await r.json();
+    if(!r.ok) throw new Error(j.error || 'Geocode failed');
+    aprsGeocodeResult = j;
+    out.innerHTML = `<span style="color:var(--ok)">✓ ${j.lat.toFixed(5)}, ${j.lon.toFixed(5)}</span><br>${escHtml(j.display_name)}`;
+  } catch(e){
+    out.innerHTML = `<span style="color:var(--err)">${escHtml(e.message)}</span>`;
+  }
+}
+
+function updateAprsCharCount(){
+  const len = document.getElementById('aprs-msg').value.length;
+  document.getElementById('aprs-char-count').textContent = len + '/67';
+}
+
 async function sendAprs(){
-  const to  = document.getElementById('aprs-to').value.trim();
-  const msg = document.getElementById('aprs-msg').value.trim();
+  const type = document.getElementById('aprs-msgtype').value;
   const res = document.getElementById('aprs-result');
-  if(!to||!msg){res.textContent='Fill in both fields';return;}
-  res.textContent='Sending…';
-  const r = await fetch('/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({to,msg})});
-  const j = await r.json();
-  res.textContent = j.ok ? 'Sent ✓' : (j.error||'Error');
-  if(j.ok) document.getElementById('aprs-msg').value='';
+  const msg = document.getElementById('aprs-msg').value.trim();
+
+  if(type === 'position'){
+    const usingAddress = document.getElementById('aprs-pos-address').style.display !== 'none';
+    let lat, lon;
+    if(usingAddress){
+      if(!aprsGeocodeResult){ res.textContent = 'Locate an address first'; return; }
+      lat = aprsGeocodeResult.lat; lon = aprsGeocodeResult.lon;
+    } else {
+      lat = parseFloat(document.getElementById('aprs-lat').value);
+      lon = parseFloat(document.getElementById('aprs-lon').value);
+      if(isNaN(lat) || isNaN(lon)){ res.textContent = 'Enter valid coordinates'; return; }
+    }
+    res.textContent = 'Sending…';
+    try{
+      const r = await fetch('/aprs/send_position', {method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({lat, lon, comment: msg})});
+      const j = await r.json();
+      res.textContent = j.ok ? `Beacon sent — ${j.aprs_lat}/${j.aprs_lon}` : (j.error || 'Error');
+      if(j.ok){ document.getElementById('aprs-msg').value = ''; updateAprsCharCount(); }
+    } catch(e){ res.textContent = 'Send failed'; }
+    return;
+  }
+
+  if(!msg){ res.textContent = 'Enter a message'; return; }
+  const path = document.getElementById('aprs-path').value;
+  const to = type === 'broadcast'
+    ? document.getElementById('aprs-bulletin-slot').value
+    : document.getElementById('aprs-to').value.trim().toUpperCase();
+  if(!to){ res.textContent = 'Enter a callsign'; return; }
+
+  res.textContent = 'Sending…';
+  try{
+    const r = await fetch('/send', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({to, msg, path})});
+    const j = await r.json();
+    res.textContent = j.ok ? 'Sent ✓' : (j.error || 'Error');
+    if(j.ok){ document.getElementById('aprs-msg').value=''; updateAprsCharCount(); }
+  } catch(e){ res.textContent = 'Send failed'; }
 }
 
 function _wxNum(id){
@@ -515,3 +764,5 @@ async function refreshSpace(){
 
 checkStatus();
 loadMode();
+loadAprsFeed();
+loadAprsStations();

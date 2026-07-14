@@ -36,21 +36,98 @@
 
 <!-- APRS tab -->
 <div id="tab-aprs" class="tab active">
-  <div class="panel">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-      <span class="eyebrow" style="margin-bottom:0">Live packets</span>
-      <button class="btn" style="background:var(--chip);font-size:11px;padding:3px 8px" onclick="document.getElementById('aprs-feed').innerHTML=''">Clear</button>
-    </div>
-    <div id="aprs-feed"></div>
+  <div class="row" style="margin-bottom:12px">
+    <button class="btn aprs-view-btn active" style="background:var(--acc);color:var(--btn-fg);flex:0;white-space:nowrap" onclick="setAprsView('live',this)">Live</button>
+    <button class="btn aprs-view-btn" style="background:var(--chip);color:var(--mut);flex:0;white-space:nowrap" onclick="setAprsView('stations',this)">By Station</button>
+    <span style="flex:1"></span>
   </div>
-  <div class="panel">
-    <div class="eyebrow">Send APRS message</div>
-    <div class="row">
-      <div><label>To callsign</label><input id="aprs-to" placeholder="KO4KKS-9"></div>
-      <div><label>Message</label><input id="aprs-msg" placeholder="Hello from GoBox"></div>
+
+  <div id="aprs-view-live" class="aprs-grid">
+    <div class="panel aprs-feed-col">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <span class="eyebrow" style="margin-bottom:0">Live packets</span>
+        <button class="btn" style="background:var(--chip);font-size:11px;padding:3px 8px" onclick="document.getElementById('aprs-feed').innerHTML=''">Clear</button>
+      </div>
+      <div id="aprs-feed"></div>
     </div>
-    <button class="btn" onclick="sendAprs()">Transmit</button>
-    <span id="aprs-result" style="margin-left:12px;font-size:12px;color:var(--mut)"></span>
+
+    <div class="aprs-side-col">
+      <div class="panel">
+        <div class="eyebrow">Compose APRS</div>
+
+        <label>Message type</label>
+        <select id="aprs-msgtype" onchange="updateAprsComposeFields()">
+          <option value="direct">Direct message</option>
+          <option value="broadcast">Broadcast (bulletin)</option>
+          <option value="position">Position beacon</option>
+        </select>
+
+        <div id="aprs-field-tocall">
+          <label>To callsign</label>
+          <input id="aprs-to" placeholder="KO4KKS-9" maxlength="9">
+        </div>
+
+        <div id="aprs-field-bulletin" style="display:none">
+          <label>Bulletin slot</label>
+          <select id="aprs-bulletin-slot">
+            <option>BLN0</option><option>BLN1</option><option>BLN2</option><option>BLN3</option><option>BLN4</option>
+            <option>BLN5</option><option>BLN6</option><option>BLN7</option><option>BLN8</option><option>BLN9</option>
+          </select>
+          <div style="margin-top:4px;font-size:11px;color:var(--mut)">Heard by all stations in range — sent once, no ACK</div>
+        </div>
+
+        <div id="aprs-field-position" style="display:none">
+          <div class="row">
+            <button type="button" class="btn" id="aprs-pos-mode-addr" style="background:var(--acc);color:var(--btn-fg);flex:1" onclick="setAprsPosMode('address')">Address</button>
+            <button type="button" class="btn" id="aprs-pos-mode-coord" style="background:var(--chip);color:var(--mut);flex:1" onclick="setAprsPosMode('coords')">Coordinates</button>
+          </div>
+          <div id="aprs-pos-address">
+            <label>Address</label>
+            <div class="row" style="align-items:flex-end">
+              <input id="aprs-address" placeholder="4246 Oriole Ave, Port Orange FL 32127" style="flex:3">
+              <button type="button" class="btn" style="flex:0;white-space:nowrap;margin-top:0" onclick="geocodeAprsAddress()">Locate</button>
+            </div>
+            <div id="aprs-geocode-result" style="font-size:11px;margin-top:4px;color:var(--mut)"></div>
+          </div>
+          <div id="aprs-pos-coords" style="display:none">
+            <div class="row">
+              <div><label>Lat</label><input id="aprs-lat" placeholder="29.1249"></div>
+              <div><label>Lon</label><input id="aprs-lon" placeholder="-80.9551"></div>
+            </div>
+          </div>
+          <div style="margin-top:4px;font-size:11px;color:var(--mut)">Broadcasts a position report — sent once, no ACK</div>
+        </div>
+
+        <div id="aprs-field-path">
+          <label>Path</label>
+          <select id="aprs-path">
+            <option value="">Peer to peer (direct)</option>
+            <option value="WIDE1-1">Peer &rarr; Digi &rarr; Peer (WIDE1-1)</option>
+            <option value="WIDE1-1,WIDE2-1" selected>Peer &rarr; Digi &rarr; Wide (WIDE1-1,WIDE2-1)</option>
+            <option value="WIDE2-2">Broadcast (WIDE2-2)</option>
+          </select>
+        </div>
+
+        <label id="aprs-msg-label">Message</label>
+        <textarea id="aprs-msg" rows="3" placeholder="Type APRS message…" maxlength="67" oninput="updateAprsCharCount()"></textarea>
+        <div style="font-size:11px;color:var(--mut);text-align:right" id="aprs-char-count">0/67</div>
+
+        <button class="btn" onclick="sendAprs()">Transmit</button>
+        <span id="aprs-result" style="margin-left:12px;font-size:12px;color:var(--mut)"></span>
+      </div>
+
+      <div class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;cursor:pointer" onclick="toggleAprsStations()">
+          <span class="eyebrow" style="margin-bottom:0">Stations heard <span class="mut" id="aprs-station-count"></span></span>
+          <span class="mut" id="aprs-stations-toggle">▼</span>
+        </div>
+        <div id="aprs-stations-list" style="display:none;margin-top:8px"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="aprs-view-stations" style="display:none">
+    <div id="aprs-station-cards"></div>
   </div>
 </div>
 
@@ -159,6 +236,7 @@
       <tr><td>nginx</td><td>80 / 443</td><td id="s-nginx">…</td></tr>
     </table>
     <button class="btn" style="margin-top:12px" onclick="checkStatus()">Refresh</button>
+    <a class="btn" id="jellyfin-open-link" href="#" style="text-decoration:none;display:inline-block;background:var(--chip);margin-top:12px;margin-left:8px">Open Jellyfin</a>
   </div>
 </div>
 
@@ -333,6 +411,11 @@
 </main>
 </div>
 
+<script>
+document.getElementById('jellyfin-open-link').href = location.hostname.endsWith('ko4kks.radio')
+  ? 'https://media.ko4kks.radio/'
+  : 'http://' + location.hostname + ':8096/';
+</script>
 <script src="/static/hub.js"></script>
 </body>
 </html>

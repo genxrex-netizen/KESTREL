@@ -178,6 +178,21 @@ def init_db():
             PRIMARY KEY (month, day)
         )
     """)
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS aprs_packets (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            callsign TEXT,
+            direction TEXT,
+            packet_type TEXT,
+            comment TEXT,
+            path TEXT,
+            raw_line TEXT,
+            raw_parsed TEXT,
+            received_at TEXT
+        )
+    """)
+    db.execute("CREATE INDEX IF NOT EXISTS idx_aprs_packets_callsign ON aprs_packets (callsign)")
+    db.execute("CREATE INDEX IF NOT EXISTS idx_aprs_packets_received_at ON aprs_packets (received_at)")
     db.commit()
 
 
