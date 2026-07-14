@@ -29,6 +29,12 @@ STATION_GRID     = "EL99mc"
 STATION_ELEV_M    = 10
 SPACE_DATA_DIR    = Path(__file__).parent / "space_data"
 
+# Phase 8 digipeater controls — live config is root-owned (644), the app
+# stages an updated copy under data/ for the operator to apply manually
+# (same sudo-gated pattern as every service restart on this box).
+DIREWOLF_CONF_PATH   = Path("/etc/direwolf.conf")
+DIREWOLF_STAGED_PATH = Path(__file__).parent / "data" / "direwolf-staged.conf"
+
 _SECRET_KEY_PATH = Path(__file__).parent / ".secret_key"
 if not _SECRET_KEY_PATH.exists():
     _SECRET_KEY_PATH.write_text(secrets.token_hex(32))

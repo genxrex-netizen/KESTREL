@@ -125,6 +125,21 @@
         </div>
         <div id="aprs-stations-list" style="display:none;margin-top:8px"></div>
       </div>
+
+      <div class="panel">
+        <div class="eyebrow">Digipeater</div>
+        <div style="display:flex;align-items:center;gap:10px">
+          <span id="digi-status-badge" class="badge">checking&hellip;</span>
+          <label style="display:flex;align-items:center;gap:6px;margin-left:auto;font-size:12px;cursor:pointer">
+            <input type="checkbox" id="digi-toggle" onchange="toggleDigipeat()"> Fill-in digi (WIDE1-1)
+          </label>
+        </div>
+        <div style="font-size:11px;color:var(--mut);margin-top:6px">Repeats WIDE1-1 traffic once (short-range fill-in only — not a WIDE2 relay). Config change requires a manual apply on the Pi console.</div>
+        <div id="digi-apply-box" style="display:none;margin-top:8px">
+          <div style="font-size:11px;color:var(--mut)">Staged — run on the Pi console to apply:</div>
+          <code id="digi-apply-cmd" style="display:block;margin-top:4px;padding:6px;background:var(--panel2);border:1px solid var(--line);border-radius:4px;word-break:break-all;font-size:11px"></code>
+        </div>
+      </div>
     </div>
   </div>
 

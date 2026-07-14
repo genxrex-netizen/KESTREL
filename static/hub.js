@@ -31,7 +31,7 @@ function tab(name, btn){
   btn.classList.add('active');
   if(name==='status') checkStatus();
   if(name==='mesh') loadNodes();
-  if(name==='aprs'){ loadAprsFeed(); loadAprsStations(); }
+  if(name==='aprs'){ loadAprsFeed(); loadAprsStations(); loadDirewolfStatus(); }
   if(name==='weather'){ loadWxForecast(); loadWxReadings(); loadWxNarrative(); }
   if(name==='activity'){ loadMode(); loadFdSettings(); loadEmcommIncident(); loadSpaceSettings(); }
 }
@@ -291,6 +291,47 @@ async function loadAprsPositions(){
 function updateAprsMapMarker(pkt){
   if(!aprsMap || pkt.lat == null || pkt.lon == null) return;
   upsertAprsMarker(pkt);
+}
+
+// ── Digipeater controls (Phase 8) ───────────────────────────────────────────
+function renderDirewolfStatus(s){
+  const badge = document.getElementById('digi-status-badge');
+  const toggle = document.getElementById('digi-toggle');
+  const applyBox = document.getElementById('digi-apply-box');
+  toggle.checked = s.staged_pending ? !!s.staged_digipeat_enabled : s.live_digipeat_active;
+  if(s.live_digipeat_active){
+    badge.textContent = 'ACTIVE';
+    badge.style.color = 'var(--ok)';
+  } else {
+    badge.textContent = 'OFF';
+    badge.style.color = 'var(--mut)';
+  }
+  if(s.staged_pending){
+    applyBox.style.display = 'block';
+    document.getElementById('digi-apply-cmd').textContent =
+      'sudo cp ' + s.staged_path + ' /etc/direwolf.conf && sudo systemctl restart direwolf';
+  } else {
+    applyBox.style.display = 'none';
+  }
+}
+
+async function loadDirewolfStatus(){
+  try{
+    const r = await fetch('/direwolf/status');
+    renderDirewolfStatus(await r.json());
+  } catch(e){ console.warn('loadDirewolfStatus failed', e); }
+}
+
+async function toggleDigipeat(){
+  const enabled = document.getElementById('digi-toggle').checked;
+  try{
+    const r = await fetch('/direwolf/digipeat', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({enabled}),
+    });
+    const j = await r.json();
+    renderDirewolfStatus(j);
+  } catch(e){ console.warn('toggleDigipeat failed', e); }
 }
 
 function updateAprsComposeFields(){
@@ -820,3 +861,4 @@ checkStatus();
 loadMode();
 loadAprsFeed();
 loadAprsStations();
+loadDirewolfStatus();

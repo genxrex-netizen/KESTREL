@@ -10,6 +10,7 @@ import spacecomms as sp
 import weather as wx
 import librarian as lib
 import aprs_store as aprs
+import direwolf_config as dwc
 from extensions import socketio
 from config import MYCALL, KISS_HOST, KISS_PORT, LLM_URL, LLM_MODEL, MESH_PORT, ARDUINO_PORT, ARDUINO_BAUD
 
@@ -335,6 +336,23 @@ def map_tiles(filename):
     if MAPS_DIR.resolve() not in path.parents or not path.is_file():
         abort(404)
     return send_file(path)
+
+@private_bp.route('/direwolf/status')
+def direwolf_status():
+    try:
+        return jsonify(dwc.status())
+    except FileNotFoundError:
+        return jsonify(error='direwolf.conf not found'), 500
+
+@private_bp.route('/direwolf/digipeat', methods=['POST'])
+def direwolf_digipeat():
+    d = request.json or {}
+    enabled = bool(d.get('enabled'))
+    try:
+        dwc.stage_config(enabled)
+    except FileNotFoundError:
+        return jsonify(error='direwolf.conf not found'), 500
+    return jsonify(ok=True, **dwc.status())
 
 @private_bp.route('/wx/send', methods=['POST'])
 def send_wx():
