@@ -213,6 +213,22 @@ def init_db():
         )
     """)
     db.execute("CREATE INDEX IF NOT EXISTS idx_sms_message_ts ON sms_message (ts)")
+    # Phase 4.4 — raw provider text (METAR/TAF pulled over SMS, see wx_sms.py).
+    # Kept separate from wx_reading: a TAF is a multi-period forecast, not a
+    # single point-in-time reading, and the raw text is worth keeping for
+    # display/debugging even for METAR, which does also get fused into
+    # wx_reading (tier=0) for the Zambretti/forecast pipeline.
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS wx_products (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ts TEXT,
+            kind TEXT,
+            station TEXT,
+            raw_text TEXT,
+            parsed_json TEXT
+        )
+    """)
+    db.execute("CREATE INDEX IF NOT EXISTS idx_wx_products_ts ON wx_products (ts)")
     db.commit()
 
 

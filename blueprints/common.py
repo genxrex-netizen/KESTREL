@@ -4,6 +4,7 @@ from flask import Blueprint, jsonify, request, Response, abort
 import librarian as lib
 import connectivity
 import sms
+import wx_sms
 from extensions import socketio
 from models import get_state
 
@@ -36,6 +37,9 @@ def api_sms_inbound():
     if sms.is_likely_mms(body):
         reply_row, _err = sms.create_outbound(phone, sms.MMS_AUTOREPLY_TEXT, 'sms-autoreply')
         socketio.emit('sms_message', reply_row)
+    product = wx_sms.handle_inbound(phone, body)
+    if product:
+        socketio.emit('wx_product', product)
     return jsonify(row)
 
 

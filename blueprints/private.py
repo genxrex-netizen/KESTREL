@@ -12,6 +12,7 @@ import librarian as lib
 import aprs_store as aprs
 import direwolf_config as dwc
 import sms
+import wx_sms
 from extensions import socketio
 from config import MYCALL, KISS_HOST, KISS_PORT, LLM_URL, LLM_MODEL, MESH_PORT, ARDUINO_PORT, ARDUINO_BAUD
 
@@ -414,6 +415,25 @@ def wx_narrative():
     body = r.json()
     text = body.get('choices', [{}])[0].get('message', {}).get('content', '').strip()
     return jsonify(available=True, narrative=text)
+
+@private_bp.route('/wx/sms/pull', methods=['POST'])
+def wx_sms_pull():
+    d = request.json or {}
+    kind = (d.get('kind') or 'metar').strip().lower()
+    station = (d.get('station') or wx_sms.DEFAULT_STATION).strip().upper()
+    if kind not in ('metar', 'taf'):
+        return jsonify(error="kind must be 'metar' or 'taf'"), 400
+    fn = wx_sms.request_metar if kind == 'metar' else wx_sms.request_taf
+    row, err = fn(station)
+    if err:
+        return jsonify(error=err, sms=row), 502
+    return jsonify(ok=True, sms=row)
+
+@private_bp.route('/wx/sms/products')
+def wx_sms_products():
+    kind = request.args.get('kind')
+    limit = request.args.get('limit', 20, type=int)
+    return jsonify(products=wx_sms.list_products(kind, limit))
 
 @private_bp.route('/llm', methods=['POST'])
 def llm():

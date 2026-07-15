@@ -179,40 +179,70 @@
 
 <!-- Weather tab -->
 <div id="tab-weather" class="tab">
-  <div class="panel">
-    <div class="eyebrow">Send APRS WX beacon (positionless report)</div>
-    <div style="color:var(--mut);font-size:11px;margin-bottom:8px">No live sensors wired up yet (Phase 6) — leave a field blank to omit it from the packet. Wind dir/speed/temp are sent as unknown ("...") when blank; the rest are left out entirely.</div>
-    <div class="row">
-      <div><label>Wind dir (deg)</label><input id="wx-dir" placeholder="180"></div>
-      <div><label>Wind speed (mph)</label><input id="wx-speed" placeholder="8"></div>
-      <div><label>Gust (mph)</label><input id="wx-gust" placeholder="15"></div>
-      <div><label>Temp (°F)</label><input id="wx-temp" placeholder="82"></div>
-    </div>
-    <div class="row">
-      <div><label>Rain 1h (in)</label><input id="wx-rain1h" placeholder="0.10"></div>
-      <div><label>Rain 24h (in)</label><input id="wx-rain24h" placeholder="0.50"></div>
-      <div><label>Rain since midnight (in)</label><input id="wx-rainmid" placeholder="0.30"></div>
-      <div><label>Humidity (%)</label><input id="wx-humidity" placeholder="65"></div>
-    </div>
-    <div class="row">
-      <div><label>Pressure (mb/hPa)</label><input id="wx-pressure" placeholder="1013.2"></div>
-      <div style="flex:2"><label>Comment (optional)</label><input id="wx-comment" placeholder="GoBox"></div>
-    </div>
-    <button class="btn" onclick="sendWx()">Transmit WX beacon</button>
-    <span id="wx-result" style="margin-left:12px;font-size:12px;color:var(--mut)"></span>
-    <div id="wx-info" style="background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:8px;margin-top:8px;font-size:12px;color:var(--ink)"></div>
+  <div class="row" style="margin-bottom:10px">
+    <button class="btn wx-view-btn active" style="background:var(--acc);color:var(--btn-fg);flex:0;white-space:nowrap" onclick="setWxView('dashboard',this)">Dashboard</button>
+    <button class="btn wx-view-btn" style="background:var(--chip);color:var(--mut);flex:0;white-space:nowrap" onclick="setWxView('admin',this)">Admin</button>
   </div>
-  <div class="panel" style="margin-top:12px">
-    <div class="eyebrow">Offline forecast (Zambretti + pressure tendency) — computed from logged readings, no internet needed</div>
-    <div id="wx-forecast" style="font-size:13px;color:var(--ink)">Loading…</div>
+
+  <div id="wx-view-dashboard">
+    <div class="panel">
+      <div class="eyebrow">Current conditions</div>
+      <div id="wx-current" style="font-size:14px;color:var(--ink)">Loading…</div>
+      <div id="wx-chips" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"></div>
+    </div>
+    <div class="panel" style="margin-top:12px">
+      <div class="eyebrow">Offline forecast (Zambretti + pressure tendency) — computed from logged readings, no internet needed</div>
+      <div id="wx-forecast" style="font-size:13px;color:var(--ink)">Loading…</div>
+    </div>
+    <div class="panel" style="margin-top:12px">
+      <div class="eyebrow">Narrative (climatology + Zambretti fused via local LLM — Zambretti above remains the no-LLM fallback)</div>
+      <div id="wx-narrative" style="font-size:13px;color:var(--ink)">Loading…</div>
+    </div>
+    <div class="panel" style="margin-top:12px">
+      <div class="eyebrow">METAR / TAF (KDAB, pulled via SMS — Leidos 1800WXBrief)</div>
+      <div id="wx-metar" style="font-size:12px;color:var(--ink)">No METAR pulled yet — use Admin tab.</div>
+      <div id="wx-taf" style="font-size:12px;color:var(--ink);margin-top:6px">No TAF pulled yet — use Admin tab.</div>
+    </div>
+    <div class="panel" style="margin-top:12px">
+      <div class="eyebrow">Recent readings (last 20, raw kept 90 days / hourly aggregates forever)</div>
+      <div id="wx-readings" style="font-size:12px;color:var(--ink)"></div>
+    </div>
   </div>
-  <div class="panel" style="margin-top:12px">
-    <div class="eyebrow">Narrative (climatology + Zambretti fused via local LLM — Zambretti above remains the no-LLM fallback)</div>
-    <div id="wx-narrative" style="font-size:13px;color:var(--ink)">Loading…</div>
-  </div>
-  <div class="panel" style="margin-top:12px">
-    <div class="eyebrow">Recent readings (last 20, raw kept 90 days / hourly aggregates forever)</div>
-    <div id="wx-readings" style="font-size:12px;color:var(--ink)"></div>
+
+  <div id="wx-view-admin" style="display:none">
+    <div class="panel">
+      <div class="eyebrow">Send APRS WX beacon (positionless report)</div>
+      <div style="color:var(--mut);font-size:11px;margin-bottom:8px">No live sensors wired up yet (Phase 6) — leave a field blank to omit it from the packet. Wind dir/speed/temp are sent as unknown ("...") when blank; the rest are left out entirely.</div>
+      <div class="row">
+        <div><label>Wind dir (deg)</label><input id="wx-dir" placeholder="180"></div>
+        <div><label>Wind speed (mph)</label><input id="wx-speed" placeholder="8"></div>
+        <div><label>Gust (mph)</label><input id="wx-gust" placeholder="15"></div>
+        <div><label>Temp (°F)</label><input id="wx-temp" placeholder="82"></div>
+      </div>
+      <div class="row">
+        <div><label>Rain 1h (in)</label><input id="wx-rain1h" placeholder="0.10"></div>
+        <div><label>Rain 24h (in)</label><input id="wx-rain24h" placeholder="0.50"></div>
+        <div><label>Rain since midnight (in)</label><input id="wx-rainmid" placeholder="0.30"></div>
+        <div><label>Humidity (%)</label><input id="wx-humidity" placeholder="65"></div>
+      </div>
+      <div class="row">
+        <div><label>Pressure (mb/hPa)</label><input id="wx-pressure" placeholder="1013.2"></div>
+        <div style="flex:2"><label>Comment (optional)</label><input id="wx-comment" placeholder="GoBox"></div>
+      </div>
+      <button class="btn" onclick="sendWx()">Transmit WX beacon</button>
+      <span id="wx-result" style="margin-left:12px;font-size:12px;color:var(--mut)"></span>
+      <div id="wx-info" style="background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:8px;margin-top:8px;font-size:12px;color:var(--ink)"></div>
+    </div>
+    <div class="panel" style="margin-top:12px">
+      <div class="eyebrow">Pull METAR/TAF over SMS (Leidos 1800WXBrief, short code 358-782)</div>
+      <div style="color:var(--mut);font-size:11px;margin-bottom:8px">Sends a real SMS to a real provider — costs a message on the modem's plan. Reply lands automatically via the SMS webhook and appears on the Dashboard tab once received.</div>
+      <div class="row">
+        <div><label>Station (ICAO)</label><input id="wx-sms-station" value="KDAB" placeholder="KDAB"></div>
+      </div>
+      <button class="btn" onclick="pullWxSms('metar')">Pull METAR</button>
+      <button class="btn" onclick="pullWxSms('taf')" style="margin-left:8px">Pull TAF</button>
+      <span id="wx-sms-result" style="margin-left:12px;font-size:12px;color:var(--mut)"></span>
+    </div>
   </div>
 </div>
 

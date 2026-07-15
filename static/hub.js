@@ -14,6 +14,7 @@ try {
   });
   sock.on('aprs', pkt => { prependAprsPacket(pkt); updateAprsMapMarker(pkt); });
   sock.on('sms_message', row => addSmsMessage(row));
+  sock.on('wx_product', () => { loadWxProducts(); });
   sock.on('fd_qso', () => { if(currentMode==='fieldday') refreshFieldDay(); });
   sock.on('fd_qso_deleted', () => { if(currentMode==='fieldday') refreshFieldDay(); });
   sock.on('emcomm_log', () => { if(currentMode==='emcomm') refreshEmcomm(); });
@@ -34,7 +35,7 @@ function tab(name, btn){
   if(name==='mesh') loadNodes();
   if(name==='sms') loadSms();
   if(name==='aprs'){ loadAprsFeed(); loadAprsStations(); loadDirewolfStatus(); }
-  if(name==='weather'){ loadWxForecast(); loadWxReadings(); loadWxNarrative(); }
+  if(name==='weather'){ loadWxForecast(); loadWxReadings(); loadWxNarrative(); loadWxProducts(); }
   if(name==='activity'){ loadMode(); loadFdSettings(); loadEmcommIncident(); loadSpaceSettings(); }
 }
 
@@ -638,7 +639,7 @@ async function sendWx(){
   const j = await r.json();
   res.textContent = j.ok ? 'Sent ✓' : (j.error||'Error');
   infoEl.textContent = j.info || '';
-  if(j.ok){ loadWxForecast(); loadWxReadings(); loadWxNarrative(); }
+  if(j.ok){ loadWxForecast(); loadWxReadings(); loadWxNarrative(); loadWxChips(); }
 }
 
 async function loadWxForecast(){
@@ -659,22 +660,108 @@ async function loadWxNarrative(){
   el.textContent = j.available ? j.narrative : (j.reason || 'Narrative unavailable.');
 }
 
+function setWxView(view, btn){
+  document.querySelectorAll('.wx-view-btn').forEach(b => {
+    const active = b === btn;
+    b.classList.toggle('active', active);
+    b.style.background = active ? 'var(--acc)' : 'var(--chip)';
+    b.style.color = active ? 'var(--btn-fg)' : 'var(--mut)';
+  });
+  document.getElementById('wx-view-dashboard').style.display = view === 'dashboard' ? 'block' : 'none';
+  document.getElementById('wx-view-admin').style.display = view === 'admin' ? 'block' : 'none';
+}
+
+function _wxReadingLine(rd){
+  const parts = [];
+  if(rd.temp_f != null) parts.push(`${rd.temp_f}°F`);
+  if(rd.pressure_mb != null) parts.push(`${rd.pressure_mb}mb`);
+  if(rd.humidity != null) parts.push(`${rd.humidity}%RH`);
+  if(rd.wind_speed != null) parts.push(`${rd.wind_speed}mph@${rd.wind_dir ?? '?'}°`);
+  if(rd.lightning_strikes != null) parts.push(`⚡${rd.lightning_strikes}${rd.lightning_dist_km != null ? ` @${rd.lightning_dist_km}km` : ''}`);
+  return parts.join(' ') || '(no fields)';
+}
+
+function _wxSourceTag(rd){
+  if(rd.source === 'aprs') return ` <span class="call">[${escHtml(rd.source_id||'?')}]</span>`;
+  if(rd.source === 'arduino') return ` <span class="call">[nano]</span>`;
+  if(rd.source === 'metar') return ` <span class="call">[METAR ${escHtml(rd.source_id||'?')}]</span>`;
+  return '';
+}
+
 async function loadWxReadings(){
   const el = document.getElementById('wx-readings');
+  const cur = document.getElementById('wx-current');
   const r = await fetch('/wx/history?hours=72');
   const j = await r.json();
-  if(!j.readings.length){ el.textContent = 'No readings logged yet — transmit a WX beacon above to start building history.'; return; }
-  el.innerHTML = j.readings.map(rd => {
-    const parts = [];
-    if(rd.temp_f != null) parts.push(`${rd.temp_f}°F`);
-    if(rd.pressure_mb != null) parts.push(`${rd.pressure_mb}mb`);
-    if(rd.humidity != null) parts.push(`${rd.humidity}%RH`);
-    if(rd.wind_speed != null) parts.push(`${rd.wind_speed}mph@${rd.wind_dir ?? '?'}°`);
-    if(rd.lightning_strikes != null) parts.push(`⚡${rd.lightning_strikes}${rd.lightning_dist_km != null ? ` @${rd.lightning_dist_km}km` : ''}`);
-    const src = rd.source === 'aprs' ? ` <span class="call">[${escHtml(rd.source_id||'?')}]</span>`
-              : rd.source === 'arduino' ? ` <span class="call">[nano]</span>` : '';
-    return `<div class="pkt"><span class="ts">${rd.ts.slice(0,16).replace('T',' ')}</span> ${parts.join(' ') || '(no fields)'}${src}</div>`;
-  }).join('');
+  if(!j.readings.length){
+    el.textContent = 'No readings logged yet — transmit a WX beacon or pull a METAR from the Admin tab to start building history.';
+    cur.textContent = 'No readings yet.';
+    return;
+  }
+  const latest = j.readings[0];
+  cur.innerHTML = `<b>${_wxReadingLine(latest)}</b>${_wxSourceTag(latest)}` +
+                   `<div style="color:var(--mut);font-size:11px;margin-top:2px">as of ${latest.ts.slice(0,16).replace('T',' ')} UTC</div>`;
+  el.innerHTML = j.readings.map(rd =>
+    `<div class="pkt"><span class="ts">${rd.ts.slice(0,16).replace('T',' ')}</span> ${_wxReadingLine(rd)}${_wxSourceTag(rd)}</div>`
+  ).join('');
+}
+
+function _wxChip(label, ok){
+  return `<span class="chip" style="opacity:${ok?1:0.4}">${escHtml(label)}</span>`;
+}
+
+async function loadWxChips(){
+  const el = document.getElementById('wx-chips');
+  const [fcRes, histRes] = await Promise.all([fetch('/wx/forecast'), fetch('/wx/history?hours=72')]);
+  const fc = await fcRes.json();
+  const hist = await histRes.json();
+  const hasLightning = hist.readings.some(r => r.lightning_strikes != null);
+  const hasMetar = hist.readings.some(r => r.source === 'metar');
+  el.innerHTML = [
+    _wxChip('ZAMBRETTI', !!fc.available),
+    _wxChip('TENDENCY', !!fc.available),
+    _wxChip('CLIMATOLOGY', true),
+    _wxChip('LIGHTNING', hasLightning),
+    _wxChip('METAR', hasMetar),
+  ].join('');
+}
+
+function _wxMetarLine(p){
+  const pd = p.parsed || {};
+  const parts = [];
+  if(pd.temp_c != null) parts.push(`${pd.temp_c}°C/${pd.dewpoint_c}°C dp`);
+  if(pd.wind_speed_kt != null) parts.push(`wind ${pd.wind_dir_deg ?? 'VRB'}@${pd.wind_speed_kt}kt${pd.gust_kt ? `G${pd.gust_kt}` : ''}`);
+  if(pd.altimeter_inhg != null) parts.push(`alt ${pd.altimeter_inhg.toFixed(2)}"`);
+  if(pd.pressure_mb != null) parts.push(`${pd.pressure_mb}mb`);
+  return parts.join(' · ') || '(no fields parsed)';
+}
+
+async function loadWxProducts(){
+  const metarEl = document.getElementById('wx-metar');
+  const tafEl = document.getElementById('wx-taf');
+  const r = await fetch('/wx/sms/products?limit=20');
+  const j = await r.json();
+  const metar = j.products.find(p => p.kind === 'metar');
+  const taf = j.products.find(p => p.kind === 'taf');
+  metarEl.innerHTML = metar
+    ? `<b>${escHtml(metar.station)}</b> ${_wxMetarLine(metar)}<div style="color:var(--mut);font-size:11px;margin-top:2px">${escHtml(metar.raw_text)}<br>received ${metar.ts.slice(0,16).replace('T',' ')} UTC</div>`
+    : 'No METAR pulled yet — use Admin tab.';
+  tafEl.innerHTML = taf
+    ? `<b>${escHtml(taf.station)}</b><div style="color:var(--mut);font-size:11px;margin-top:2px">${escHtml(taf.raw_text)}<br>received ${taf.ts.slice(0,16).replace('T',' ')} UTC</div>`
+    : 'No TAF pulled yet — use Admin tab.';
+  loadWxChips();
+}
+
+async function pullWxSms(kind){
+  const res = document.getElementById('wx-sms-result');
+  const station = document.getElementById('wx-sms-station').value.trim().toUpperCase() || 'KDAB';
+  res.textContent = 'Sending…';
+  try {
+    const r = await fetch('/wx/sms/pull', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({kind, station})});
+    const j = await r.json();
+    res.textContent = r.ok ? 'Request sent ✓ (reply arrives via SMS, check Dashboard)' : (j.error || 'Error');
+  } catch(e) { res.textContent = 'Send failed'; }
 }
 
 async function askLlm(){
