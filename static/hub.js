@@ -13,6 +13,7 @@ try {
     feed.prepend(el);
   });
   sock.on('aprs', pkt => { prependAprsPacket(pkt); updateAprsMapMarker(pkt); });
+  sock.on('sms_message', row => prependSmsRow(row));
   sock.on('fd_qso', () => { if(currentMode==='fieldday') refreshFieldDay(); });
   sock.on('fd_qso_deleted', () => { if(currentMode==='fieldday') refreshFieldDay(); });
   sock.on('emcomm_log', () => { if(currentMode==='emcomm') refreshEmcomm(); });
@@ -31,6 +32,7 @@ function tab(name, btn){
   btn.classList.add('active');
   if(name==='status') checkStatus();
   if(name==='mesh') loadNodes();
+  if(name==='sms') loadSms();
   if(name==='aprs'){ loadAprsFeed(); loadAprsStations(); loadDirewolfStatus(); }
   if(name==='weather'){ loadWxForecast(); loadWxReadings(); loadWxNarrative(); }
   if(name==='activity'){ loadMode(); loadFdSettings(); loadEmcommIncident(); loadSpaceSettings(); }
@@ -58,6 +60,54 @@ async function loadNodes(){
     (n.snr ? ` SNR:${n.snr}` : '') + (n.bat ? ` Bat:${n.bat}%` : '') +
     (n.lat ? ` ${n.lat.toFixed(4)},${n.lon.toFixed(4)}` : '') + `</div>`
   ).join('');
+}
+
+// ── SMS (Phase 10A) ─────────────────────────────────────────────────────────
+
+function renderSmsRow(m){
+  const isOut = m.direction === 'out';
+  const div = document.createElement('div');
+  div.className = 'pkt';
+  div.innerHTML =
+    `<span class="ts">${escHtml(m.ts || '')}</span>` +
+    `<span class="${isOut ? 'pkt-tx' : 'pkt-rx'}">${isOut ? 'OUT' : 'IN'}</span> ` +
+    `<span class="call">${escHtml(m.phone || '?')}</span> ` +
+    `<span class="data">${escHtml(m.body || '')}</span>` +
+    (isOut ? ` <span class="mut" style="font-size:11px">[${escHtml(m.status || '')}]</span>` : '');
+  return div;
+}
+
+function prependSmsRow(m){
+  const feed = document.getElementById('sms-feed');
+  if(!feed) return;
+  feed.prepend(renderSmsRow(m));
+}
+
+async function loadSms(){
+  const feed = document.getElementById('sms-feed');
+  if(!feed) return;
+  feed.innerHTML = '<div class="mut" style="padding:12px">Loading…</div>';
+  try{
+    const r = await fetch('/sms/message');
+    const j = await r.json();
+    feed.innerHTML = '';
+    (j.messages || []).forEach(m => feed.appendChild(renderSmsRow(m)));
+    if(!j.messages || !j.messages.length) feed.innerHTML = '<div class="mut" style="padding:12px">No messages yet</div>';
+  } catch(e){
+    feed.innerHTML = '<div class="mut" style="padding:12px">Load failed</div>';
+  }
+}
+
+async function sendSms(){
+  const phone = document.getElementById('sms-phone').value.trim();
+  const body  = document.getElementById('sms-body').value.trim();
+  const res = document.getElementById('sms-result');
+  if(!phone || !body){res.textContent='Enter a phone number and message';return;}
+  res.textContent='Sending…';
+  const r = await fetch('/sms/message',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone,body})});
+  const j = await r.json();
+  res.textContent = j.error ? j.error : 'Queued ✓';
+  if(!j.error) document.getElementById('sms-body').value='';
 }
 
 // ── APRS (Live Feed / Compose / By Station) ────────────────────────────────

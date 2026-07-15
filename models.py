@@ -200,6 +200,19 @@ def init_db():
     # needed to correlate a message with its matching ack/rej.
     _ensure_column("aprs_packets", "addressee", "TEXT")
     _ensure_column("aprs_packets", "msg_num", "TEXT")
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS sms_message (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ts TEXT,
+            direction TEXT,
+            phone TEXT,
+            body TEXT,
+            status TEXT DEFAULT 'received',
+            status_ts TEXT,
+            logged_by TEXT
+        )
+    """)
+    db.execute("CREATE INDEX IF NOT EXISTS idx_sms_message_ts ON sms_message (ts)")
     db.commit()
 
 

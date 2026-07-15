@@ -7,3 +7,7 @@ data/emcomm_photos/
 data/emcomm_audio/
 data/maps/
 data/direwolf-staged.conf
+data/99-gobox-sms.rules
+data/gammu-smsdrc-staged
+data/gobox-sms-notify.sh
+data/nftables-wwan-staged.conf

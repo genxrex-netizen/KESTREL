@@ -11,6 +11,7 @@ import weather as wx
 import librarian as lib
 import aprs_store as aprs
 import direwolf_config as dwc
+import sms
 from extensions import socketio
 from config import MYCALL, KISS_HOST, KISS_PORT, LLM_URL, LLM_MODEL, MESH_PORT, ARDUINO_PORT, ARDUINO_BAUD
 
@@ -632,6 +633,21 @@ def emcomm_message_delete(msg_id):
     ec.delete_message(msg_id)
     socketio.emit('emcomm_message_deleted', {'id': msg_id})
     return jsonify(ok=True)
+
+@private_bp.route('/sms/message', methods=['GET', 'POST'])
+def sms_message_route():
+    if request.method == 'POST':
+        d = request.json or {}
+        phone = (d.get('phone') or '').strip()
+        body = (d.get('body') or '').strip()
+        if not phone or not body:
+            return jsonify(error='Missing phone or message'), 400
+        row, err = sms.create_outbound(phone, body, 'private')
+        socketio.emit('sms_message', row)
+        if err:
+            return jsonify(row=row, error=err), 502
+        return jsonify(row)
+    return jsonify(messages=sms.list_messages())
 
 @private_bp.route('/emcomm/summary')
 def emcomm_summary():

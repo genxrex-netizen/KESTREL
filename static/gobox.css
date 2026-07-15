@@ -45,6 +45,9 @@ header h1 { margin-bottom: 0; }
 .tier-btn:hover { border-color: var(--acc); color: var(--acc); }
 .tier-btn.active { background: var(--acc); color: var(--btn-fg); border-color: var(--acc); }
 
+.status-badges { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.status-badge { font-size: 11px; font-weight: 700; letter-spacing: 0.5px; color: var(--mut); cursor: default; white-space: nowrap; }
+
 nav button { background: none; border: none; color: var(--mut); cursor: pointer; padding: 6px 12px; font-family: inherit; font-size: 13px; border-bottom: 2px solid transparent; }
 nav button.active { color: var(--ink); border-color: var(--acc); }
 

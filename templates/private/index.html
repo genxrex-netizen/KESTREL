@@ -14,6 +14,12 @@
     <h1>KO4KKS <span class="acc-text">GOBOX</span></h1>
     <div class="tagline">EL98 · OFFLINE SERVER · FIELD OPS</div>
   </div>
+  <div class="status-badges">
+    <span id="badge-sms" class="status-badge">● SMS</span>
+    <span id="badge-aprs" class="status-badge">● APRS</span>
+    <span id="badge-mesh" class="status-badge">● MESH</span>
+    <span id="badge-wan" class="status-badge">● WAN</span>
+  </div>
   <div class="tier-switch" style="margin-left:auto">
     <a class="tier-btn active" href="/">▮ PRIVATE OPS</a>
     <a class="tier-btn" href="/t/">TRUSTED</a>
@@ -21,6 +27,7 @@
   </div>
   <span id="agw-status" class="mut">● disconnected</span>
 </header>
+<script src="/static/status-badges.js"></script>
 
 <div class="app-shell">
 <nav class="nav-rail">
@@ -29,6 +36,7 @@
   <button onclick="tab('weather',this)">Weather</button>
   <button onclick="tab('callsign',this)">Callsign</button>
   <button onclick="tab('mesh',this)">Mesh</button>
+  <button onclick="tab('sms',this)">SMS</button>
   <button onclick="tab('status',this)">Status</button>
   <button onclick="tab('activity',this)">Activity</button>
   <div class="nav-note">TX CONTROLS: THIS TIER ONLY</div>
@@ -244,6 +252,26 @@
       <button class="btn" style="background:var(--chip);font-size:11px;padding:3px 8px" onclick="loadNodes()">Refresh</button>
     </div>
     <div id="mesh-nodes" style="font-size:12px"></div>
+  </div>
+</div>
+
+<!-- SMS tab (Phase 10A) -->
+<div id="tab-sms" class="tab">
+  <div class="panel">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <span class="eyebrow" style="margin-bottom:0">Messages</span>
+      <button class="btn" style="background:var(--chip);font-size:11px;padding:3px 8px" onclick="loadSms()">Refresh</button>
+    </div>
+    <div id="sms-feed" style="height:280px;overflow-y:auto;font-size:12px;line-height:1.6"></div>
+  </div>
+  <div class="panel">
+    <div class="eyebrow">Send SMS</div>
+    <div class="row">
+      <div><label>Phone number</label><input id="sms-phone" placeholder="+13865551234"></div>
+      <div><label>Message</label><input id="sms-body" placeholder="Type message…" maxlength="160"></div>
+    </div>
+    <button class="btn" onclick="sendSms()">Send</button>
+    <span id="sms-result" style="margin-left:12px;font-size:12px;color:var(--mut)"></span>
   </div>
 </div>
 

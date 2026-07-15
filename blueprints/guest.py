@@ -6,6 +6,7 @@ import emcomm as ec
 import spacecomms as sp
 import librarian as lib
 import education as edu
+import connectivity
 from extensions import app_state
 from config import LLM_URL, LLM_MODEL
 
@@ -30,6 +31,14 @@ def check_emcon():
 @guest_bp.route('/')
 def home():
     return render_template('guest/index.html')
+
+
+# Mirrors common_bp's unprefixed /api/connectivity -- see the matching note in blueprints/trusted.py.
+# gobox-portal's nginx only proxies "/" (rewritten to /g/) and "/t/" for the WiFi AP, so a top-level
+# /api/connectivity would 404 for a real Guest-tier client; this route makes it reachable at /g/.
+@guest_bp.route('/api/connectivity')
+def api_connectivity():
+    return jsonify(connectivity.get_connectivity_status())
 
 
 # ── Field Day scoreboard (Phase 2a) ─────────────────────────────────────────

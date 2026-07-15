@@ -6,6 +6,7 @@ import emcomm as ec
 import spacecomms as sp
 import librarian as lib
 import education as edu
+import connectivity
 from models import db, now
 from extensions import app_state, socketio
 from config import LLM_URL, LLM_MODEL
@@ -35,6 +36,14 @@ def trusted_login():
 @trusted_bp.route('/')
 def home():
     return render_template('trusted/index.html')
+
+
+# Mirrors common_bp's unprefixed /api/connectivity, which only the private vhost can reach --
+# gobox-portal's nginx config only proxies "/" and "/t/" for the WiFi AP (see gobox-portal vhost),
+# so a Trusted-tier page needs this route to exist at /t/api/connectivity specifically.
+@trusted_bp.route('/api/connectivity')
+def api_connectivity():
+    return jsonify(connectivity.get_connectivity_status())
 
 
 # ── Field Day GOTA logging (Phase 2a) ───────────────────────────────────────

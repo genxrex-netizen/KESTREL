@@ -2,6 +2,9 @@ import requests
 from flask import Blueprint, jsonify, request, Response, abort
 
 import librarian as lib
+import connectivity
+import sms
+from extensions import socketio
 from models import get_state
 
 common_bp = Blueprint('common', __name__)
@@ -10,6 +13,27 @@ common_bp = Blueprint('common', __name__)
 @common_bp.route('/activity/mode')
 def activity_mode():
     return jsonify(mode=get_state('mode', 'none'))
+
+
+@common_bp.route('/api/connectivity')
+def api_connectivity():
+    return jsonify(connectivity.get_connectivity_status())
+
+
+# Called by data/gobox-sms-notify.sh (gammu-smsd RunOnReceive hook) over
+# 127.0.0.1 only — see data/gammu-smsdrc-staged. No auth: this is a
+# loopback-only integration point, same trust boundary as the hook script
+# itself running as root under gammu-smsd.
+@common_bp.route('/api/sms/inbound', methods=['POST'])
+def api_sms_inbound():
+    d = request.json or {}
+    phone = (d.get('from') or '').strip()
+    body = d.get('body') or ''
+    if not phone:
+        return jsonify(error='Missing from'), 400
+    row = sms.create_inbound(phone, body)
+    socketio.emit('sms_message', row)
+    return jsonify(row)
 
 
 # Same-origin passthrough for Kiwix source tap-through. Mounted at the literal
