@@ -103,6 +103,39 @@ tr.dupe { opacity: 0.5; text-decoration: line-through; }
   max-height: 200px; overflow-y: auto;
 }
 
+.sms-thread { cursor: pointer; }
+.sms-thread:hover { background: var(--panel2); }
+.sms-thread-pop {
+  position: fixed; z-index: 50; background: var(--panel2); border: 1px solid var(--line);
+  border-radius: 8px; padding: 10px; max-height: 320px; overflow-y: auto;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.35);
+  display: flex; flex-direction: column; gap: 6px;
+}
+.sms-thread-pinned {
+  position: fixed; max-height: 380px; overflow: visible; padding: 6px 8px 8px;
+  display: flex; flex-direction: column; gap: 0;
+}
+.sms-pin-close {
+  align-self: flex-end; background: transparent; border: none; color: var(--mut);
+  font-size: 16px; line-height: 1; cursor: pointer; padding: 2px 6px 6px;
+}
+.sms-pin-close:hover { color: var(--acc); filter: none; }
+.sms-pin-scroll {
+  display: flex; flex-direction: column; gap: 6px; overflow-y: auto; max-height: 280px; padding-right: 4px;
+}
+.sms-pin-reply { display: flex; gap: 6px; margin-top: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
+.sms-pin-reply input { flex: 1; }
+.sms-bubble-row { display: flex; }
+.sms-bubble-row.in { justify-content: flex-start; }
+.sms-bubble-row.out { justify-content: flex-end; }
+.sms-bubble {
+  max-width: 78%; padding: 6px 10px; border-radius: 14px; font-size: 12px; line-height: 1.4;
+  word-break: break-word;
+}
+.sms-bubble.in { background: var(--chip); color: var(--ink); border-bottom-left-radius: 4px; }
+.sms-bubble.out { background: var(--acc); color: var(--btn-fg); border-bottom-right-radius: 4px; }
+.sms-bubble-meta { display: block; font-size: 9px; opacity: 0.65; margin-top: 2px; }
+
 .aprs-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 12px; align-items: start; }
 .aprs-feed-col { display: flex; flex-direction: column; min-height: 480px; max-height: 640px; }
 .aprs-feed-col #aprs-feed { flex: 1; }

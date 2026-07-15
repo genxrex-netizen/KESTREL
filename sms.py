@@ -8,6 +8,29 @@ from models import db, now
 # 'queued' or 'error' — never a confirmed 'sent'.
 DIRECTIONS = ("in", "out")
 
+# MMS notifications arrive over the SMS AT channel as a binary WAP-push PDU
+# (8-bit DCS), which gammu-smsd's `files` backend decodes as raw octets into
+# the .txt body rather than parsing the WSP/MMS content -- there's no real
+# MMS support here (see connectivity doctrine: no data/APN path in SMS-ONLY
+# mode), so this is a best-effort heuristic, not a real parse. A body that's
+# mostly non-printable bytes is a strong tell for undecoded binary content;
+# a normal carrier or human text message will be ~100% printable. Unverified
+# against a real MMS on this modem/carrier as of 2026-07-15 -- no live sample
+# to test against yet.
+MMS_PRINTABLE_RATIO_THRESHOLD = 0.85
+
+MMS_AUTOREPLY_TEXT = (
+    "GoBox SMS: picture/video messages can't be delivered here -- this system "
+    "has no MMS data path right now (SMS-ONLY mode). Please resend as plain text."
+)
+
+
+def is_likely_mms(body):
+    if not body:
+        return False
+    printable = sum(1 for c in body if c.isprintable() or c in "\r\n\t")
+    return (printable / len(body)) < MMS_PRINTABLE_RATIO_THRESHOLD
+
 
 def create_inbound(phone, body):
     ts = now()

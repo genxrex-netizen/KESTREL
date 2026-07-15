@@ -33,6 +33,9 @@ def api_sms_inbound():
         return jsonify(error='Missing from'), 400
     row = sms.create_inbound(phone, body)
     socketio.emit('sms_message', row)
+    if sms.is_likely_mms(body):
+        reply_row, _err = sms.create_outbound(phone, sms.MMS_AUTOREPLY_TEXT, 'sms-autoreply')
+        socketio.emit('sms_message', reply_row)
     return jsonify(row)
 
 

@@ -13,7 +13,7 @@ try {
     feed.prepend(el);
   });
   sock.on('aprs', pkt => { prependAprsPacket(pkt); updateAprsMapMarker(pkt); });
-  sock.on('sms_message', row => prependSmsRow(row));
+  sock.on('sms_message', row => addSmsMessage(row));
   sock.on('fd_qso', () => { if(currentMode==='fieldday') refreshFieldDay(); });
   sock.on('fd_qso_deleted', () => { if(currentMode==='fieldday') refreshFieldDay(); });
   sock.on('emcomm_log', () => { if(currentMode==='emcomm') refreshEmcomm(); });
@@ -64,6 +64,11 @@ async function loadNodes(){
 
 // ── SMS (Phase 10A) ─────────────────────────────────────────────────────────
 
+let smsMessages = [];
+let smsPopoutEl = null;
+let smsPinnedPhone = null;
+let smsPinnedEl = null;
+
 function renderSmsRow(m){
   const isOut = m.direction === 'out';
   const div = document.createElement('div');
@@ -77,10 +82,153 @@ function renderSmsRow(m){
   return div;
 }
 
-function prependSmsRow(m){
+function smsThreads(){
+  const byPhone = {};
+  smsMessages.forEach(m => { (byPhone[m.phone || '?'] = byPhone[m.phone || '?'] || []).push(m); });
+  return Object.keys(byPhone).map(phone => {
+    const msgs = byPhone[phone].slice().sort((a,b) => (a.ts||'').localeCompare(b.ts||''));
+    return { phone, latest: msgs[msgs.length-1], all: msgs, older: msgs.slice(0,-1) };
+  }).sort((a,b) => (b.latest.ts||'').localeCompare(a.latest.ts||''));
+}
+
+function hideSmsPopout(){
+  if(smsPopoutEl){ smsPopoutEl.remove(); smsPopoutEl = null; }
+}
+
+function renderSmsBubble(m){
+  const isOut = m.direction === 'out';
+  const row = document.createElement('div');
+  row.className = 'sms-bubble-row ' + (isOut ? 'out' : 'in');
+  const bubble = document.createElement('div');
+  bubble.className = 'sms-bubble ' + (isOut ? 'out' : 'in');
+  bubble.innerHTML =
+    `${escHtml(m.body || '')}` +
+    `<span class="sms-bubble-meta">${escHtml(m.ts || '')}${isOut ? ' · ' + escHtml(m.status || '') : ''}</span>`;
+  row.appendChild(bubble);
+  return row;
+}
+
+function positionSmsPop(pop, anchor){
+  const r = anchor ? anchor.getBoundingClientRect() : {left: 20, top: window.innerHeight - 20, bottom: window.innerHeight - 20, width: 280};
+  const popH = pop.getBoundingClientRect().height;
+  let top = r.top - popH - 4;
+  if(top < 4) top = Math.min(r.bottom + 4, window.innerHeight - popH - 4);
+  pop.style.left = Math.max(4, r.left) + 'px';
+  pop.style.top = Math.max(4, top) + 'px';
+  pop.style.width = Math.max(r.width, 280) + 'px';
+}
+
+function findSmsRowEl(phone){
+  return document.querySelector(`.sms-thread[data-phone="${CSS.escape(phone)}"]`);
+}
+
+function showSmsPopout(anchor, thread){
+  hideSmsPopout();
+  const pop = document.createElement('div');
+  pop.className = 'sms-thread-pop';
+  thread.all.forEach(m => pop.appendChild(renderSmsBubble(m)));
+  document.body.appendChild(pop);
+  positionSmsPop(pop, anchor);
+  pop.scrollTop = pop.scrollHeight;
+  smsPopoutEl = pop;
+}
+
+function closeSmsPinned(){
+  if(smsPinnedEl){ smsPinnedEl.remove(); smsPinnedEl = null; }
+  smsPinnedPhone = null;
+}
+
+function renderSmsPinned(){
+  if(!smsPinnedPhone) return;
+  const t = smsThreads().find(x => x.phone === smsPinnedPhone);
+  if(!t){ closeSmsPinned(); return; }
+  if(smsPinnedEl) smsPinnedEl.remove();
+
+  const pop = document.createElement('div');
+  pop.className = 'sms-thread-pop sms-thread-pinned';
+
+  const closeBtn = document.createElement('button');
+  closeBtn.className = 'sms-pin-close';
+  closeBtn.textContent = '×';
+  closeBtn.onclick = closeSmsPinned;
+  pop.appendChild(closeBtn);
+
+  const scroll = document.createElement('div');
+  scroll.className = 'sms-pin-scroll';
+  t.all.forEach(m => scroll.appendChild(renderSmsBubble(m)));
+  pop.appendChild(scroll);
+
+  const replyRow = document.createElement('div');
+  replyRow.className = 'sms-pin-reply';
+  const input = document.createElement('input');
+  input.placeholder = 'Reply…';
+  input.maxLength = 160;
+  const sendBtn = document.createElement('button');
+  sendBtn.className = 'btn';
+  sendBtn.textContent = 'Send';
+  const doSend = async () => {
+    const body = input.value.trim();
+    if(!body) return;
+    sendBtn.disabled = true;
+    try{
+      const r = await fetch('/sms/message',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone: t.phone, body})});
+      const j = await r.json();
+      if(!j.error) input.value = '';
+    } finally { sendBtn.disabled = false; }
+  };
+  sendBtn.onclick = doSend;
+  input.addEventListener('keydown', e => { if(e.key === 'Enter') doSend(); });
+  replyRow.appendChild(input);
+  replyRow.appendChild(sendBtn);
+  pop.appendChild(replyRow);
+
+  document.body.appendChild(pop);
+  positionSmsPop(pop, findSmsRowEl(t.phone));
+  scroll.scrollTop = scroll.scrollHeight;
+  smsPinnedEl = pop;
+}
+
+function renderSmsThreadRow(t){
+  const div = document.createElement('div');
+  div.className = 'pkt sms-thread';
+  div.dataset.phone = t.phone;
+  const m = t.latest, isOut = m.direction === 'out';
+  div.innerHTML =
+    `<span class="ts">${escHtml(m.ts || '')}</span>` +
+    `<span class="${isOut ? 'pkt-tx' : 'pkt-rx'}">${isOut ? 'OUT' : 'IN'}</span> ` +
+    `<span class="call">${escHtml(t.phone)}</span> ` +
+    `<span class="data">${escHtml(m.body || '')}</span>` +
+    (isOut ? ` <span class="mut" style="font-size:11px">[${escHtml(m.status || '')}]</span>` : '') +
+    (t.older.length ? ` <span class="badge">+${t.older.length} earlier</span>` : '');
+  div.addEventListener('mouseenter', () => { if(smsPinnedPhone !== t.phone) showSmsPopout(div, t); });
+  div.addEventListener('mouseleave', () => { if(smsPinnedPhone !== t.phone) hideSmsPopout(); });
+  div.addEventListener('click', () => {
+    hideSmsPopout();
+    if(smsPinnedPhone === t.phone){ closeSmsPinned(); return; }
+    smsPinnedPhone = t.phone;
+    renderSmsPinned();
+  });
+  return div;
+}
+
+function renderSmsThreads(){
   const feed = document.getElementById('sms-feed');
   if(!feed) return;
-  feed.prepend(renderSmsRow(m));
+  hideSmsPopout();
+  if(!smsMessages.length){
+    feed.innerHTML = '<div class="mut" style="padding:12px">No messages yet</div>';
+    closeSmsPinned();
+    return;
+  }
+  feed.innerHTML = '';
+  smsThreads().forEach(t => feed.appendChild(renderSmsThreadRow(t)));
+  if(smsPinnedPhone) renderSmsPinned();
+}
+
+function addSmsMessage(m){
+  if(!document.getElementById('sms-feed')) return;
+  smsMessages.push(m);
+  renderSmsThreads();
 }
 
 async function loadSms(){
@@ -90,9 +238,8 @@ async function loadSms(){
   try{
     const r = await fetch('/sms/message');
     const j = await r.json();
-    feed.innerHTML = '';
-    (j.messages || []).forEach(m => feed.appendChild(renderSmsRow(m)));
-    if(!j.messages || !j.messages.length) feed.innerHTML = '<div class="mut" style="padding:12px">No messages yet</div>';
+    smsMessages = j.messages || [];
+    renderSmsThreads();
   } catch(e){
     feed.innerHTML = '<div class="mut" style="padding:12px">Load failed</div>';
   }
