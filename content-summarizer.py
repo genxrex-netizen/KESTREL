@@ -72,12 +72,16 @@ def extract_pdf_text(row, timeout):
 def metadata_only_prompt(row, kind):
     topic = row["topic"] or "unknown"
     subtopic = row["subtopic"] or "unknown"
-    filename = Path(row["path"]).name
+    filename = Path(row["path"]).stem
+    filename = filename.replace("_", " ").replace("-", " ")
     return (
-        f"Write one clean, concise sentence (max 20 words) describing this "
-        f"{kind} for a survival-hub content catalog, based only on this "
-        f"metadata: topic={topic}, subtopic={subtopic}, filename={filename}. "
-        "No preamble, just the sentence."
+        f"Write one sentence (max 30 words) describing the specific subjects "
+        f"covered by this {kind}, using only the metadata below. "
+        f"Format: \"<source name>: <enumerated specific topics, NOT generic "
+        f"categories>.\" Bad: \"Information about medical topics.\" "
+        f"Good: \"First-aid and emergency reference: wound care, burns, "
+        f"fractures, CPR, poisoning response.\"\n\n"
+        f"topic={topic}, subtopic={subtopic}, filename={filename}"
     )
 
 
@@ -91,10 +95,15 @@ def build_prompt(row, kiwix_url, timeout):
             return None, f"kiwix fetch failed: {e}"
         if not text:
             return None, "empty article text"
+        fname = Path(row["path"]).stem.replace("_", " ").replace("-", " ")
         prompt = (
-            "Write one clean, concise sentence (max 25 words) describing this "
-            "reference for a survival-hub content catalog. No preamble, just "
-            f"the sentence.\n\nContent excerpt:\n{text}"
+            "Write one sentence (max 30 words) describing the specific "
+            "subjects and topics covered by this reference. "
+            "Format: \"<source name>: <enumerated specific topics, NOT "
+            "generic categories>.\" Bad: \"Information about medical topics.\" "
+            "Good: \"First-aid emergency reference: wound care, burns, "
+            f"fractures, CPR steps, poisoning response.\"\n\n"
+            f"Source: {fname}\n\nContent excerpt:\n{text}"
         )
         return prompt, "zim article excerpt"
 
@@ -108,10 +117,15 @@ def build_prompt(row, kiwix_url, timeout):
         text = extract_pdf_text(row, timeout)
         if not text:
             return metadata_only_prompt(row, "document"), "metadata only (no text layer / scanned PDF)"
+        fname = Path(row["path"]).stem.replace("_", " ").replace("-", " ")
         prompt = (
-            "Write one clean, concise sentence (max 25 words) describing this "
-            "reference for a survival-hub content catalog. No preamble, just "
-            f"the sentence.\n\nContent excerpt:\n{text}"
+            "Write one sentence (max 30 words) describing the specific "
+            "subjects and topics covered by this reference. "
+            "Format: \"<source name>: <enumerated specific topics, NOT "
+            "generic categories>.\" Bad: \"Information about medical topics.\" "
+            "Good: \"First-aid emergency reference: wound care, burns, "
+            f"fractures, CPR steps, poisoning response.\"\n\n"
+            f"Source: {fname}\n\nContent excerpt:\n{text}"
         )
         return prompt, "pdf text excerpt"
 
