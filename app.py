@@ -8,7 +8,7 @@ from extensions import socketio
 from models import init_db
 import weather
 import waterfall  # noqa: F401 — registers /waterfall socketio handlers on import
-from blueprints.private import private_bp, agw_monitor, arduino_monitor
+from blueprints.private import private_bp, agw_monitor, arduino_monitor, led_rotate
 from blueprints.trusted import trusted_bp
 from blueprints.guest import guest_bp
 from blueprints.admin import admin_bp
@@ -39,4 +39,5 @@ if __name__ == '__main__':
     # still work as routes, they just report 'not connected' since mesh_iface
     # stays None.
     threading.Thread(target=arduino_monitor, daemon=True).start()
+    threading.Thread(target=led_rotate, daemon=True).start()
     socketio.run(app, host='0.0.0.0', port=5000, debug=False, allow_unsafe_werkzeug=True)

@@ -34,6 +34,7 @@
   <button class="active" onclick="tab('aprs',this)">APRS</button>
   <button onclick="tab('llm',this)">LLM</button>
   <button onclick="tab('weather',this)">Weather</button>
+  <button onclick="tab('led',this)">LED</button>
   <button onclick="tab('callsign',this)">Callsign</button>
   <button onclick="tab('mesh',this)">Mesh</button>
   <button onclick="tab('sms',this)">SMS</button>
@@ -243,6 +244,57 @@
       <button class="btn" onclick="pullWxSms('taf')" style="margin-left:8px">Pull TAF</button>
       <span id="wx-sms-result" style="margin-left:12px;font-size:12px;color:var(--mut)"></span>
     </div>
+  </div>
+</div>
+
+<!-- LED matrix tab (Phase 6 Wave 2) -->
+<div id="tab-led" class="tab">
+  <div class="panel">
+    <div class="eyebrow">Manual send</div>
+    <div style="color:var(--mut);font-size:11px;margin-bottom:8px">Top line always shows the Nano's own auto clock+weather status — a manual "Top (momentary)" send is only visible for ~1s before that overwrites it. "Bottom (persistent)" is the real display line and is what the automated rotation below also writes to.</div>
+    <div class="row">
+      <div style="flex:2"><label>Text</label><input id="led-text" placeholder="GOBOX READY" maxlength="220"></div>
+      <div>
+        <label>Line</label>
+        <select id="led-line">
+          <option value="line2" selected>Bottom (persistent)</option>
+          <option value="msg">Top (momentary, ~1s)</option>
+        </select>
+      </div>
+    </div>
+    <button class="btn" onclick="sendLed()">Send to display</button>
+    <span id="led-send-result" style="margin-left:12px;font-size:12px;color:var(--mut)"></span>
+  </div>
+
+  <div class="panel" style="margin-top:12px">
+    <div class="eyebrow">Brightness</div>
+    <div style="color:var(--mut);font-size:11px;margin-bottom:8px">Below 100% is known unreliable on this panel — sparse content (e.g. a short line) can flash to full brightness instead of dimming. 100% is the only setting confirmed to behave correctly on real hardware.</div>
+    <div class="row" style="align-items:center">
+      <input type="range" id="led-brightness" min="1" max="100" value="100" style="flex:1"
+        oninput="document.getElementById('led-brightness-val').textContent = this.value + '%'"
+        onchange="setLedBrightness(this.value)">
+      <span id="led-brightness-val" style="width:44px;text-align:right">100%</span>
+    </div>
+    <span id="led-brightness-result" style="margin-left:12px;font-size:12px;color:var(--mut)"></span>
+  </div>
+
+  <div class="panel" style="margin-top:12px">
+    <div class="eyebrow">Automated content rotation (bottom line)</div>
+    <div style="color:var(--mut);font-size:11px;margin-bottom:8px">Cycles through the checked data sources, writing whichever one has real data next to the bottom line. A source with nothing to show right now (e.g. no EMCOMM incident set) is skipped, not blanked.</div>
+    <div id="led-providers" style="display:flex;flex-direction:column;gap:4px;margin-bottom:10px"></div>
+    <div class="row">
+      <div><label>Interval (seconds)</label><input id="led-interval" placeholder="20" style="width:80px"></div>
+      <div style="display:flex;align-items:flex-end">
+        <button class="btn" id="led-toggle-btn" onclick="toggleLedRotation()">Start rotation</button>
+      </div>
+    </div>
+    <button class="btn" style="background:var(--chip);color:var(--mut)" onclick="saveLedSettings()">Save sources / interval</button>
+    <span id="led-settings-result" style="margin-left:12px;font-size:12px;color:var(--mut)"></span>
+  </div>
+
+  <div class="panel" style="margin-top:12px">
+    <div class="eyebrow">Live feed — what's actually been sent</div>
+    <div id="led-feed" style="font-size:12px;color:var(--ink)"></div>
   </div>
 </div>
 

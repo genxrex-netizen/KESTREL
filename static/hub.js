@@ -24,6 +24,7 @@ try {
   sock.on('sc_qso', () => { if(currentMode==='space') refreshSpaceQsos(); });
   sock.on('sc_qso_deleted', () => { if(currentMode==='space') refreshSpaceQsos(); });
   sock.on('activity_mode', j => { applyMode(j.mode); });
+  sock.on('led', row => addLedFeedEntry(row));
 } catch(e) { console.warn('Socket.IO init failed:', e); }
 
 function tab(name, btn){
@@ -36,6 +37,7 @@ function tab(name, btn){
   if(name==='sms') loadSms();
   if(name==='aprs'){ loadAprsFeed(); loadAprsStations(); loadDirewolfStatus(); }
   if(name==='weather'){ loadWxForecast(); loadWxReadings(); loadWxNarrative(); loadWxProducts(); }
+  if(name==='led'){ loadLedProviders(); loadLedSettings(); }
   if(name==='activity'){ loadMode(); loadFdSettings(); loadEmcommIncident(); loadSpaceSettings(); }
 }
 
@@ -762,6 +764,88 @@ async function pullWxSms(kind){
     const j = await r.json();
     res.textContent = r.ok ? 'Request sent ✓ (reply arrives via SMS, check Dashboard)' : (j.error || 'Error');
   } catch(e) { res.textContent = 'Send failed'; }
+}
+
+// ── LED matrix control (Phase 6 Wave 2) ─────────────────────────────────────
+
+let ledFeedEntries = [];
+
+function addLedFeedEntry(row){
+  ledFeedEntries.unshift(row);
+  ledFeedEntries = ledFeedEntries.slice(0, 30);
+  const el = document.getElementById('led-feed');
+  if(!el) return;
+  el.innerHTML = ledFeedEntries.map(r =>
+    `<div class="pkt"><span class="ts">${r.ts}</span> <span class="call">[${escHtml(r.key)}]</span> ${escHtml(r.text)}</div>`
+  ).join('');
+}
+
+async function sendLed(){
+  const res = document.getElementById('led-send-result');
+  const text = document.getElementById('led-text').value.trim();
+  const line = document.getElementById('led-line').value;
+  if(!text){ res.textContent = 'Enter text'; return; }
+  res.textContent = 'Sending…';
+  const r = await fetch('/led/send', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({text, line})});
+  const j = await r.json();
+  res.textContent = j.ok ? 'Sent ✓' : (j.error || 'Error');
+}
+
+async function loadLedProviders(){
+  const el = document.getElementById('led-providers');
+  const [provRes, setRes] = await Promise.all([fetch('/led/providers'), fetch('/led/settings')]);
+  const provs = (await provRes.json()).providers;
+  const settings = await setRes.json();
+  el.innerHTML = provs.map(p =>
+    `<label style="display:flex;align-items:center;gap:6px;font-weight:normal">` +
+    `<input type="checkbox" class="led-provider-cb" value="${p.key}" ${settings.enabled.includes(p.key) ? 'checked' : ''}> ${escHtml(p.label)}</label>`
+  ).join('');
+}
+
+async function loadLedSettings(){
+  const r = await fetch('/led/settings');
+  const j = await r.json();
+  document.getElementById('led-interval').value = j.interval_s;
+  document.getElementById('led-brightness').value = j.brightness;
+  document.getElementById('led-brightness-val').textContent = j.brightness + '%';
+  _setLedToggleBtn(j.running);
+}
+
+async function setLedBrightness(percent){
+  const res = document.getElementById('led-brightness-result');
+  res.textContent = 'Sending…';
+  const r = await fetch('/led/brightness', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({percent: parseInt(percent, 10)})});
+  const j = await r.json();
+  res.textContent = j.ok ? 'Sent ✓' : (j.error || 'Error');
+}
+
+function _setLedToggleBtn(running){
+  const btn = document.getElementById('led-toggle-btn');
+  btn.textContent = running ? 'Stop rotation' : 'Start rotation';
+  btn.dataset.running = running ? '1' : '0';
+}
+
+async function saveLedSettings(){
+  const res = document.getElementById('led-settings-result');
+  const enabled = [...document.querySelectorAll('.led-provider-cb:checked')].map(cb => cb.value);
+  const interval_s = parseInt(document.getElementById('led-interval').value, 10) || 20;
+  res.textContent = 'Saving…';
+  const r = await fetch('/led/settings', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({enabled, interval_s})});
+  const j = await r.json();
+  document.getElementById('led-interval').value = j.interval_s;
+  res.textContent = 'Saved ✓';
+}
+
+async function toggleLedRotation(){
+  const btn = document.getElementById('led-toggle-btn');
+  const running = btn.dataset.running !== '1';
+  const r = await fetch('/led/settings', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({running})});
+  const j = await r.json();
+  _setLedToggleBtn(j.running);
 }
 
 async function askLlm(){

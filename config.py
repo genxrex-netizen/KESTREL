@@ -9,7 +9,7 @@ KISS_PORT   = 8001
 LLM_URL     = "http://127.0.0.1:8000/v1/chat/completions"
 LLM_MODEL   = "qwen2.5-coder:1.5b"
 MESH_PORT   = "/dev/ttyACM0"
-ARDUINO_PORT = "/dev/ttyUSB0"
+ARDUINO_PORT = "/dev/ttyUSB1"
 ARDUINO_BAUD = 9600
 
 # Phase 7 "hear yourself on the waterfall" demo — the box's idle webcam mic,

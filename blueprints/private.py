@@ -8,6 +8,7 @@ import fieldday as fd
 import emcomm as ec
 import spacecomms as sp
 import weather as wx
+import led
 import librarian as lib
 import aprs_store as aprs
 import direwolf_config as dwc
@@ -122,12 +123,18 @@ def mesh_connect():
 # the RAK4631's CDC-ACM) — confirmed via `udevadm`/`lsusb` before wiring this
 # up, no port conflict. Same reconnect-on-failure shape as mesh_connect().
 
+arduino_ser  = None
+arduino_lock = threading.Lock()
+
 def arduino_monitor():
+    global arduino_ser
     log = logging.getLogger('arduino')
     while True:
         try:
             import serial
             with serial.Serial(ARDUINO_PORT, ARDUINO_BAUD, timeout=5) as ser:
+                with arduino_lock:
+                    arduino_ser = ser
                 log.warning('Arduino serial monitor started on %s', ARDUINO_PORT)
                 while True:
                     raw = ser.readline()
@@ -137,9 +144,58 @@ def arduino_monitor():
                     fields = wx.parse_arduino_line(line)
                     if fields:
                         wx.log_reading(**fields, source='arduino', tier=1, logged_by='arduino-nano')
+                        if fields.get('lightning_strikes'):
+                            led.trigger_lightning_alert()
+                            if arduino_send_line(f'ALERT:{led.LIGHTNING_ALERT_WIRE}'):
+                                socketio.emit('led', {'key': 'lightning_alert', 'text': led.LIGHTNING_ALERT_TEXT, 'ts': time.strftime('%H:%M:%S')})
+                            else:
+                                log.warning('Lightning strike detected but Nano write failed')
         except Exception as e:
             log.warning('Arduino serial error: %s — retrying in 10s', e)
+            with arduino_lock:
+                arduino_ser = None
             time.sleep(10)
+
+def arduino_send_line(text):
+    """Write one command line (e.g. 'LINE2:...') to the Nano over the same
+    serial connection arduino_monitor() already holds open for reading —
+    a second concurrent open of /dev/ttyUSB1 is exactly the kind of port
+    contention that corrupted this same device's stream before (see the
+    gobox-cell root-cause from Phase 4), so this reuses the one connection
+    rather than opening its own."""
+    with arduino_lock:
+        if not arduino_ser:
+            return False
+        try:
+            arduino_ser.write((text + '\n').encode('ascii', errors='replace'))
+        except Exception:
+            return False
+    return True
+
+# ── LED matrix (Phase 6 Wave 2) ─────────────────────────────────────────────
+
+def led_rotate():
+    log = logging.getLogger('led')
+    was_alert_active = False
+    while True:
+        alert_active = led.lightning_alert_active()
+        if was_alert_active and not alert_active:
+            arduino_send_line('NOALERT') # hold just expired -- switch the Nano back to its normal two-line display
+            socketio.emit('led', {'key': 'lightning_alert_clear', 'text': '', 'ts': time.strftime('%H:%M:%S')})
+        was_alert_active = alert_active
+
+        settings = led.get_settings()
+        if not settings['running'] or alert_active:
+            time.sleep(3)
+            continue
+        result = led.render_next()
+        if result:
+            key, text = result
+            if arduino_send_line(f'LINE2:{text}'):
+                socketio.emit('led', {'key': key, 'text': text, 'ts': time.strftime('%H:%M:%S')})
+            else:
+                log.warning('LED rotation: Nano not connected, skipped [%s]', key)
+        time.sleep(max(5, settings['interval_s']))
 
 # ── KISS / AX.25 ──────────────────────────────────────────────────────────
 
@@ -434,6 +490,49 @@ def wx_sms_products():
     kind = request.args.get('kind')
     limit = request.args.get('limit', 20, type=int)
     return jsonify(products=wx_sms.list_products(kind, limit))
+
+@private_bp.route('/led/send', methods=['POST'])
+def led_send():
+    d = request.json or {}
+    line = (d.get('line') or 'line2').strip().lower()
+    text = (d.get('text') or '').strip()
+    if not text:
+        return jsonify(error='Missing text'), 400
+    if line not in ('msg', 'line2', 'alert'):
+        return jsonify(error="line must be 'msg', 'line2', or 'alert'"), 400
+    limit = {'msg': 48, 'line2': 220, 'alert': 64}[line]
+    text = text[:limit]
+    prefix = {'msg': 'MSG:', 'line2': 'LINE2:', 'alert': 'ALERT:'}[line]
+    if not arduino_send_line(f'{prefix}{text}'):
+        return jsonify(error='Nano not connected'), 503
+    if line == 'alert':
+        led.trigger_lightning_alert() # reuse the same hold/auto-clear timer as a real strike, so a manual test doesn't get stuck in full-screen mode forever
+    if line in ('line2', 'alert'):
+        socketio.emit('led', {'key': 'manual', 'text': text, 'ts': time.strftime('%H:%M:%S')})
+    return jsonify(ok=True, sent=text)
+
+@private_bp.route('/led/providers')
+def led_providers():
+    return jsonify(providers=[{'key': k, 'label': v['label']} for k, v in led.PROVIDERS.items()])
+
+@private_bp.route('/led/settings', methods=['GET', 'POST'])
+def led_settings():
+    if request.method == 'POST':
+        d = request.json or {}
+        led.set_settings(enabled=d.get('enabled'), interval_s=d.get('interval_s'), running=d.get('running'))
+    return jsonify(led.get_settings())
+
+@private_bp.route('/led/brightness', methods=['POST'])
+def led_brightness():
+    d = request.json or {}
+    try:
+        percent = int(d.get('percent'))
+    except (TypeError, ValueError):
+        return jsonify(error='percent must be an integer'), 400
+    settings = led.set_settings(brightness=percent)
+    if not arduino_send_line(f"BRIGHT:{settings['brightness']}"):
+        return jsonify(error='Nano not connected'), 503
+    return jsonify(ok=True, brightness=settings['brightness'])
 
 @private_bp.route('/llm', methods=['POST'])
 def llm():
