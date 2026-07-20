@@ -840,3 +840,59 @@ def space_tle_refresh():
 def space_export_adif():
     return Response(sp.export_adif(), mimetype='text/plain',
                      headers={'Content-Disposition': 'attachment; filename=spacecomms.adi'})
+
+# ── Phase 5: Space Ops (enhanced passes, Doppler, polar plot, Sky Scan API) ──
+
+import space_ops as so
+
+@private_bp.route('/space/ops/passes')
+def space_ops_passes():
+    hours = request.args.get('hours', 48, type=int)
+    sat = request.args.get('sat')
+    passes = so.get_passes(hours_ahead=hours, satellite_name=sat)
+    return jsonify(passes=passes, tle=so.tle_status())
+
+@private_bp.route('/space/ops/passes/<int:pass_id>')
+def space_ops_pass_detail(pass_id):
+    detail = so.get_pass_with_doppler(pass_id)
+    if not detail:
+        return jsonify(error='not found'), 404
+    return jsonify(pass_data=detail)
+
+@private_bp.route('/space/ops/polar.svg')
+def space_ops_polar():
+    hours = request.args.get('hours', 48, type=int)
+    passes = so.get_passes(hours_ahead=hours)
+    svg = so.polar_plot_svg(passes, size=300)
+    return Response(svg, mimetype='image/svg+xml')
+
+@private_bp.route('/space/ops/sats')
+def space_ops_sats():
+    d = so.db()
+    rows = d.execute(
+        "SELECT s.*, (SELECT COUNT(*) FROM passes WHERE satellite_name=s.name AND aos > ?) as upcoming "
+        "FROM satellites s ORDER BY s.name", (so._now(),)
+    ).fetchall()
+    sats = []
+    for r in rows:
+        s = dict(r)
+        s['transponders'] = [
+            dict(t) for t in d.execute(
+                "SELECT * FROM transponders WHERE satellite_name=?", (r['name'],)
+            ).fetchall()
+        ]
+        sats.append(s)
+    return jsonify(satellites=sats, tle=so.tle_status())
+
+@private_bp.route('/space/ops/tle/refresh', methods=['POST'])
+def space_ops_tle_refresh():
+    ok = so.fetch_tles()
+    return jsonify(ok=ok, **so.tle_status())
+
+@private_bp.route('/space/ops/skyscan')
+def space_ops_skyscan():
+    return jsonify(so.skyscan_status())
+
+@private_bp.route('/space/ops/moon')
+def space_ops_moon():
+    return jsonify(now=so.moon_now(), windows=so.moon_windows())

@@ -175,6 +175,15 @@ def space_tactical_moon():
 def space_tactical_summary():
     return jsonify(sp.summary())
 
+# ── Phase 5: Space Ops trusted views ──
+
+import space_ops as so
+
+@trusted_bp.route('/space/ops/passes')
+def trust_space_ops_passes():
+    passes = so.get_passes(hours_ahead=24)
+    return jsonify(passes=passes, tle=so.tle_status())
+
 
 # ── AI Library (Phase 3, source-grounded chat — Kiwix + content_index retrieval) ──
 

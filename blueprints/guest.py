@@ -95,6 +95,35 @@ def space_board_passes():
 def space_board_moon():
     return jsonify(now=sp.moon_now(), windows=sp.moon_windows(3, 10.0))
 
+# ── Phase 5: Space Ops guest views ──
+
+import space_ops as so
+
+@guest_bp.route('/space/ops/passes')
+def guest_space_ops_passes():
+    passes = so.get_passes(hours_ahead=24)
+    return jsonify(passes=passes, tle=so.tle_status())
+
+@guest_bp.route('/space/ops/sats')
+def guest_space_ops_sats():
+    d = so.db()
+    rows = d.execute(
+        "SELECT s.*, (SELECT COUNT(*) FROM passes WHERE satellite_name=s.name AND aos > ?) as upcoming "
+        "FROM satellites s ORDER BY s.name", (so._now(),)
+    ).fetchall()
+    sats = []
+    for r in rows:
+        s = dict(r)
+        s['transponders'] = [dict(t) for t in d.execute(
+            "SELECT * FROM transponders WHERE satellite_name=?", (r['name'],)
+        ).fetchall()]
+        sats.append(s)
+    return jsonify(satellites=sats)
+
+@guest_bp.route('/space/ops/skyscan')
+def guest_space_ops_skyscan():
+    return jsonify(so.skyscan_status())
+
 
 # ── AI Library (Phase 3, source-grounded chat — Kiwix + content_index retrieval) ──
 
