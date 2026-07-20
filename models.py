@@ -213,6 +213,9 @@ def init_db():
         )
     """)
     db.execute("CREATE INDEX IF NOT EXISTS idx_sms_message_ts ON sms_message (ts)")
+    # Captured at inject-time so the RunOnSent hook (data/gobox-sms-sent.sh) can
+    # correlate the gammu spool file it's handed back to the row that queued it.
+    _ensure_column("sms_message", "spool_file", "TEXT")
     # Phase 4.4 — raw provider text (METAR/TAF pulled over SMS, see wx_sms.py).
     # Kept separate from wx_reading: a TAF is a multi-period forecast, not a
     # single point-in-time reading, and the raw text is worth keeping for

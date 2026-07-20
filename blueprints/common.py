@@ -43,6 +43,21 @@ def api_sms_inbound():
     return jsonify(row)
 
 
+# Called by data/gobox-sms-sent.sh (gammu-smsd RunOnSent hook, see
+# data/gammu-smsdrc-staged). Same loopback-only trust boundary as
+# /api/sms/inbound above.
+@common_bp.route('/api/sms/sent', methods=['POST'])
+def api_sms_sent():
+    d = request.json or {}
+    spool_file = (d.get('file') or '').strip() or None
+    phone = (d.get('phone') or '').strip() or None
+    row = sms.mark_sent(spool_file=spool_file, phone=phone)
+    if row:
+        socketio.emit('sms_message', row)
+        return jsonify(row)
+    return jsonify(error='No matching queued message'), 404
+
+
 # Same-origin passthrough for Kiwix source tap-through. Mounted at the literal
 # /content/<...> path (matching kiwix-serve's own URL scheme exactly) because
 # ZIM articles link to their images/CSS/other pages with relative hrefs — proxying

@@ -10,4 +10,5 @@ data/direwolf-staged.conf
 data/99-gobox-sms.rules
 data/gammu-smsdrc-staged
 data/gobox-sms-notify.sh
+data/gobox-sms-sent.sh
 data/nftables-wwan-staged.conf

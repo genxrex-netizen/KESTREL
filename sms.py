@@ -1,12 +1,14 @@
 import subprocess
+from pathlib import Path
 
 from models import db, now
 
 # 'in' rows come from gobox-sms-notify.sh (gammu-smsd RunOnReceive hook, see
-# data/gammu-smsdrc-staged); 'out' rows are queued here via gammu-smsd-inject.
-# No RunOnSent hook is wired up yet, so outbound status only ever reaches
-# 'queued' or 'error' — never a confirmed 'sent'.
+# data/gammu-smsdrc-staged); 'out' rows are queued here via gammu-smsd-inject,
+# then confirmed by gobox-sms-sent.sh (RunOnSent hook) via mark_sent() below.
 DIRECTIONS = ("in", "out")
+
+OUTBOX_PATH = Path("/var/spool/gammu/outbox")
 
 # MMS notifications arrive over the SMS AT channel as a binary WAP-push PDU
 # (8-bit DCS), which gammu-smsd's `files` backend decodes as raw octets into
@@ -53,6 +55,7 @@ def create_outbound(phone, body, logged_by):
     db.commit()
     msg_id = cur.lastrowid
     try:
+        before = set(OUTBOX_PATH.iterdir()) if OUTBOX_PATH.is_dir() else set()
         subprocess.run(
             ["gammu-smsd-inject", "TEXT", phone.strip(), "-text", body],
             check=True, capture_output=True, timeout=10,
@@ -64,7 +67,46 @@ def create_outbound(phone, body, logged_by):
         )
         db.commit()
         return get_message(msg_id), str(e)
+    # gammu-smsd-inject writes the spool file synchronously before it returns, but
+    # gammu-smsd itself could in principle already be polling and win the race to
+    # rename/move it before we list the directory again -- if so this just stays
+    # NULL and mark_sent() falls back to matching by phone instead.
+    try:
+        after = set(OUTBOX_PATH.iterdir())
+        new_files = after - before
+        if len(new_files) == 1:
+            db.execute(
+                "UPDATE sms_message SET spool_file=? WHERE id=?",
+                (new_files.pop().name, msg_id),
+            )
+            db.commit()
+    except OSError:
+        pass
     return get_message(msg_id), None
+
+
+def mark_sent(spool_file=None, phone=None):
+    row = None
+    if spool_file:
+        row = db.execute(
+            "SELECT * FROM sms_message WHERE direction='out' AND status='queued' AND spool_file=?",
+            (spool_file,),
+        ).fetchone()
+    if row is None and phone:
+        row = db.execute(
+            "SELECT * FROM sms_message WHERE direction='out' AND status='queued' AND phone=? "
+            "ORDER BY id ASC LIMIT 1",
+            (phone.strip(),),
+        ).fetchone()
+    if row is None:
+        return None
+    ts = now()
+    db.execute(
+        "UPDATE sms_message SET status='sent', status_ts=? WHERE id=?",
+        (ts, row["id"]),
+    )
+    db.commit()
+    return get_message(row["id"])
 
 
 def get_message(msg_id):
