@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Astronomy — GoBox</title>
+<link rel="stylesheet" href="/static/gobox.css">
+<style>
+body { max-width:800px; margin:0 auto; padding:12px; font-family:monospace; }
+.panel { background:var(--card); border-radius:8px; padding:14px; margin-bottom:12px; }
+.eyebrow { color:var(--mut); font-size:11px; margin-bottom:8px; text-transform:uppercase; letter-spacing:1px; }
+table { width:100%; border-collapse:collapse; font-size:12px; }
+th { text-align:left; color:var(--mut); padding:4px 8px; border-bottom:1px solid var(--chip); }
+td { padding:4px 8px; border-bottom:1px solid var(--chip); }
+</style>
+</head>
+<body>
+<h2>Astronomy</h2>
+
+<div class="panel">
+  <div class="eyebrow">Planets</div>
+  <table id="planet-table"><tr><th>Object</th><th>Az</th><th>El</th><th>Constellation</th></tr></table>
+</div>
+
+<div class="panel">
+  <div class="eyebrow">Bright Stars Above Horizon</div>
+  <table id="star-table"><tr><th>Name</th><th>Az</th><th>El</th><th>Mag</th><th>Constellation</th></tr></table>
+</div>
+
+<div class="panel">
+  <div class="eyebrow">Sky Map</div>
+  <div style="text-align:center">
+    <img src="/g/space/ops/astronomy/polar.svg" style="max-width:100%;height:auto" alt="Sky map">
+  </div>
+</div>
+
+<script>
+(async function(){
+  const pj = await (await fetch('/g/space/ops/astronomy/planets')).json();
+  const upIcon = p => p.up ? '▲' : '▼';
+  document.getElementById('planet-table').innerHTML = '<tr><th>Object</th><th>Az</th><th>El</th><th>Constellation</th></tr>' +
+    pj.planets.map(p => `<tr>
+      <td><b>${p.name}</b></td>
+      <td>${p.az}°</td>
+      <td style="color:${p.up?'#3fb950':'#8b949e'}">${upIcon(p)} ${p.el}°</td>
+      <td>${p.constellation||'—'}</td>
+    </tr>`).join('');
+
+  const sj = await (await fetch('/g/space/ops/astronomy/stars')).json();
+  document.getElementById('star-table').innerHTML = '<tr><th>Name</th><th>Az</th><th>El</th><th>Mag</th><th>Constellation</th></tr>' +
+    sj.stars.map(s => `<tr><td><b>${s.name}</b></td><td>${s.az}°</td><td>${s.el}°</td><td>${s.mag.toFixed(1)}</td><td>${s.constellation}</td></tr>`).join('');
+})();
+</script>
+</body>
+</html>

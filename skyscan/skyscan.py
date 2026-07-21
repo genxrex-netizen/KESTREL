@@ -196,10 +196,15 @@ def connect_wifi(ssid="GoBox-AP", timeout=30):
     return False
 
 
-def fetch_skyscan(gobox_url):
+def fetch_skyscan(gobox_url, mode="satellite"):
+    endpoint = f"{gobox_url}/g/space/ops/"
+    if mode == "celestial":
+        endpoint += "astronomy/skyscan"
+    else:
+        endpoint += "skyscan"
     try:
         import requests
-        r = requests.get(f"{gobox_url}/g/space/ops/skyscan", timeout=5)
+        r = requests.get(endpoint, timeout=5)
         r.raise_for_status()
         return r.json()
     except Exception as e:
@@ -431,12 +436,16 @@ def main():
                         help="GoBox mesh-hub base URL (default: http://192.168.50.1)")
     parser.add_argument("--interval", type=float, default=5.0,
                         help="API poll interval in seconds (default: 5)")
+    parser.add_argument("--mode", default="satellite",
+                        choices=["satellite", "celestial"],
+                        help="Tracking mode: satellite or celestial (default: satellite)")
     parser.add_argument("--sim", action="store_true",
                         help="Run in simulation mode (no hardware required)")
     args = parser.parse_args()
 
     print("[INIT] Sky Scan starting...")
     print(f"[INIT] GoBox URL: {args.gobox_url}")
+    print(f"[INIT] Mode: {args.mode}")
 
     if not args.sim:
         init_hardware()
@@ -473,7 +482,7 @@ def main():
         # Periodic API poll
         if connected and now_t - last_fetch >= args.interval:
             last_fetch = now_t
-            data = fetch_skyscan(args.gobox_url)
+            data = fetch_skyscan(args.gobox_url, args.mode)
             if data:
                 last_data = data
                 consecutive_failures = 0
@@ -497,16 +506,28 @@ def main():
 
             if target_data and target_data.get("active_target"):
                 t = target_data["active_target"]
-                target_name = t.get("satellite_name", "?")
-                target_az = t.get("aos_az")
-                target_el = t.get("max_el")  # Approximate — zenith of pass
+                is_celestial = target_data.get("mode") == "celestial"
 
-                # Get primary transponder frequency
-                xponders = t.get("transponders", [])
-                freq = xponders[0]["downlink_mhz"] if xponders else None
-                freq_str = f"{freq:.3f}" if freq else None
-
-                aos_str = countdown_text(t.get("aos"))
+                if is_celestial:
+                    target_name = t.get("name", "?")
+                    target_az = t.get("az")
+                    target_el = t.get("el")
+                    freq_str = None
+                    aos_str = None
+                    if t.get("type") == "planet":
+                        target_name = f"{t['name']} (planet)"
+                    elif t.get("type") == "star":
+                        bayer = t.get("bayer", "")
+                        target_name = f"{t['name']} {bayer}".strip()
+                else:
+                    t = target_data["active_target"]
+                    target_name = t.get("satellite_name", "?")
+                    target_az = t.get("aos_az")
+                    target_el = t.get("max_el")
+                    xponders = t.get("transponders", [])
+                    freq = xponders[0]["downlink_mhz"] if xponders else None
+                    freq_str = f"{freq:.3f}" if freq else None
+                    aos_str = countdown_text(t.get("aos"))
 
                 # Compute errors
                 if az is not None and target_az is not None:
@@ -535,6 +556,7 @@ def main():
                     OLED.fill(0)
                     lines = [
                         ("SKY SCAN", 28, 0),
+                        (f"Mode: {args.mode[:10]}", 28, 10),
                         ("No target", 28, 18),
                         (f"HDG: {az:.0f}° {compass}" if az else "IMU: --", 10, 32),
                         (now_str, 38, 44),

@@ -1,5 +1,5 @@
 import requests
-from flask import Blueprint, request, redirect, url_for, abort, render_template, session, jsonify, send_file
+from flask import Blueprint, request, redirect, url_for, abort, render_template, session, jsonify, send_file, Response
 
 import fieldday as fd
 import emcomm as ec
@@ -151,6 +151,10 @@ def emcomm_tactical_summary():
 def space_home():
     return render_template('trusted/space.html')
 
+@trusted_bp.route('/astronomy')
+def astronomy_home():
+    return render_template('trusted/astronomy.html')
+
 @trusted_bp.route('/space/qso', methods=['POST'])
 def space_tactical_log():
     d = request.get_json(silent=True) or request.form
@@ -183,6 +187,34 @@ import space_ops as so
 def trust_space_ops_passes():
     passes = so.get_passes(hours_ahead=24)
     return jsonify(passes=passes, tle=so.tle_status())
+
+# ── Phase 5.5: Astronomy Engine (trusted) ──
+
+@trusted_bp.route('/space/ops/astronomy/planets')
+def trust_space_ops_astronomy_planets():
+    return jsonify(planets=so.get_planet_positions())
+
+@trusted_bp.route('/space/ops/astronomy/stars')
+def trust_space_ops_astronomy_stars():
+    return jsonify(stars=so.list_bright_stars())
+
+@trusted_bp.route('/space/ops/astronomy/identify')
+def trust_space_ops_astronomy_identify():
+    try:
+        az = float(request.args.get('az', 0))
+        el = float(request.args.get('el', 0))
+    except (TypeError, ValueError):
+        return jsonify(error='az and el required'), 400
+    return jsonify(so.identify_celestial(az, el))
+
+@trusted_bp.route('/space/ops/astronomy/polar.svg')
+def trust_space_ops_astronomy_polar():
+    svg = so.astronomy_polar_plot_svg(size=300)
+    return Response(svg, mimetype='image/svg+xml')
+
+@trusted_bp.route('/space/ops/astronomy/targets')
+def trust_space_ops_astronomy_targets():
+    return jsonify(targets=so.celestial_targets())
 
 
 # ── AI Library (Phase 3, source-grounded chat — Kiwix + content_index retrieval) ──

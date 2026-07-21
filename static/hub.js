@@ -1233,6 +1233,52 @@ async function refreshSpace(){
   refreshSpaceQsos();
 }
 
+// ── Phase 5.5: Astronomy Engine ─────────────────────────────────────────────
+
+async function loadAstronomyPlanets(){
+  const j = await (await fetch('/space/ops/astronomy/planets')).json();
+  const tbl = document.getElementById('sp-planet-table');
+  const starTbl = document.getElementById('sp-star-table');
+  starTbl.style.display = 'none';
+  document.getElementById('sp-astro-polar').style.display = 'none';
+  document.getElementById('sp-identify-result').style.display = 'none';
+  tbl.style.display = '';
+  const upIcon = p => p.up ? '▲' : '▼';
+  tbl.innerHTML = '<tr><th>Object</th><th>Az</th><th>El</th><th>Mag</th><th>Constellation</th></tr>' +
+    j.planets.map(p => `<tr>
+      <td><b>${p.name}</b></td>
+      <td>${p.az}°</td>
+      <td style="color:${p.up?'var(--green)':'var(--mut)'}">${upIcon(p)} ${p.el}°</td>
+      <td>${p.mag != null ? p.mag.toFixed(1) : '—'}</td>
+      <td>${p.constellation||'—'}</td>
+    </tr>`).join('');
+}
+
+async function loadAstronomyStars(){
+  const j = await (await fetch('/space/ops/astronomy/stars')).json();
+  const tbl = document.getElementById('sp-star-table');
+  document.getElementById('sp-planet-table').style.display = 'none';
+  document.getElementById('sp-astro-polar').style.display = 'none';
+  document.getElementById('sp-identify-result').style.display = 'none';
+  tbl.style.display = '';
+  tbl.innerHTML = '<tr><th>Name</th><th>Bayer</th><th>Az</th><th>El</th><th>Mag</th><th>Const.</th></tr>' +
+    j.stars.map(s => `<tr>
+      <td><b>${escHtml(s.name)}</b></td>
+      <td style="color:var(--mut)">${escHtml(s.bayer||'')}</td>
+      <td>${s.az}°</td><td>${s.el}°</td>
+      <td>${s.mag.toFixed(1)}</td><td>${s.constellation}</td>
+    </tr>`).join('');
+}
+
+async function loadAstronomyPolar(){
+  document.getElementById('sp-planet-table').style.display = 'none';
+  document.getElementById('sp-star-table').style.display = 'none';
+  document.getElementById('sp-identify-result').style.display = 'none';
+  const div = document.getElementById('sp-astro-polar');
+  div.style.display = '';
+  div.innerHTML = `<img src="/space/ops/astronomy/polar.svg?t=${Date.now()}" style="max-width:100%;height:auto" alt="Sky map">`;
+}
+
 checkStatus();
 loadMode();
 loadAprsFeed();

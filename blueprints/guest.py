@@ -1,5 +1,5 @@
 import requests
-from flask import Blueprint, render_template, abort, jsonify, request, redirect, send_file
+from flask import Blueprint, render_template, abort, jsonify, request, redirect, send_file, Response
 
 import fieldday as fd
 import emcomm as ec
@@ -83,6 +83,10 @@ def emcomm_board_audio(entry_id):
 def space_board():
     return render_template('guest/space.html')
 
+@guest_bp.route('/astronomy')
+def astronomy_board():
+    return render_template('guest/astronomy.html')
+
 @guest_bp.route('/space/summary')
 def space_board_summary():
     return jsonify(sp.summary())
@@ -123,6 +127,38 @@ def guest_space_ops_sats():
 @guest_bp.route('/space/ops/skyscan')
 def guest_space_ops_skyscan():
     return jsonify(so.skyscan_status())
+
+# ── Phase 5.5: Astronomy Engine (guest) ──
+
+@guest_bp.route('/space/ops/astronomy/planets')
+def guest_space_ops_astronomy_planets():
+    return jsonify(planets=so.get_planet_positions())
+
+@guest_bp.route('/space/ops/astronomy/stars')
+def guest_space_ops_astronomy_stars():
+    return jsonify(stars=so.list_bright_stars())
+
+@guest_bp.route('/space/ops/astronomy/identify')
+def guest_space_ops_astronomy_identify():
+    try:
+        az = float(request.args.get('az', 0))
+        el = float(request.args.get('el', 0))
+    except (TypeError, ValueError):
+        return jsonify(error='az and el required'), 400
+    return jsonify(so.identify_celestial(az, el))
+
+@guest_bp.route('/space/ops/astronomy/polar.svg')
+def guest_space_ops_astronomy_polar():
+    svg = so.astronomy_polar_plot_svg(size=300)
+    return Response(svg, mimetype='image/svg+xml')
+
+@guest_bp.route('/space/ops/astronomy/skyscan')
+def guest_space_ops_astronomy_skyscan():
+    return jsonify(so.astronomy_skyscan_status())
+
+@guest_bp.route('/space/ops/astronomy/targets')
+def guest_space_ops_astronomy_targets():
+    return jsonify(targets=so.celestial_targets())
 
 
 # ── AI Library (Phase 3, source-grounded chat — Kiwix + content_index retrieval) ──

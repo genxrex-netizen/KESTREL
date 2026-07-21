@@ -896,3 +896,60 @@ def space_ops_skyscan():
 @private_bp.route('/space/ops/moon')
 def space_ops_moon():
     return jsonify(now=so.moon_now(), windows=so.moon_windows())
+
+# ── Phase 5.5: Astronomy Engine ──────────────────────────────────────────────
+
+@private_bp.route('/space/ops/astronomy/planets')
+def space_ops_astronomy_planets():
+    return jsonify(planets=so.get_planet_positions())
+
+@private_bp.route('/space/ops/astronomy/stars')
+def space_ops_astronomy_stars():
+    above = request.args.get('above_horizon', '1') != '0'
+    return jsonify(stars=so.list_bright_stars(above_horizon_only=above))
+
+@private_bp.route('/space/ops/astronomy/identify')
+def space_ops_astronomy_identify():
+    try:
+        az = float(request.args.get('az', 0))
+        el = float(request.args.get('el', 0))
+    except (TypeError, ValueError):
+        return jsonify(error='az and el required'), 400
+    return jsonify(so.identify_celestial(az, el))
+
+@private_bp.route('/space/ops/astronomy/polar.svg')
+def space_ops_astronomy_polar():
+    svg = so.astronomy_polar_plot_svg(size=300)
+    return Response(svg, mimetype='image/svg+xml')
+
+@private_bp.route('/space/ops/astronomy/skyscan')
+def space_ops_astronomy_skyscan():
+    return jsonify(so.astronomy_skyscan_status())
+
+@private_bp.route('/space/ops/astronomy/planet/<name>/passes')
+def space_ops_astronomy_planet_passes(name):
+    days = request.args.get('days', 7, type=int)
+    return jsonify(so.planet_passes(name, days_ahead=days))
+
+@private_bp.route('/space/ops/astronomy/targets')
+def space_ops_astronomy_targets():
+    return jsonify(targets=so.celestial_targets())
+
+# ── Phase 5.6: SDR / satdump capture scheduler ───────────────────────────────
+
+@private_bp.route('/space/ops/satdump/schedule', methods=['POST'])
+def space_ops_satdump_schedule():
+    data = request.json or {}
+    pass_id = data.get('pass_id')
+    if not pass_id:
+        return jsonify(error='pass_id required'), 400
+    return jsonify(so.schedule_satdump(pass_id))
+
+@private_bp.route('/space/ops/satdump/jobs')
+def space_ops_satdump_jobs():
+    return jsonify(jobs=so.list_scheduled_captures())
+
+@private_bp.route('/space/ops/satdump/jobs/<job_id>', methods=['DELETE'])
+def space_ops_satdump_cancel(job_id):
+    ok = so.cancel_capture(job_id)
+    return jsonify(ok=ok)

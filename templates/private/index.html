@@ -543,6 +543,23 @@
       </div>
       <table id="sp-qso-table"><tr><th>Time</th><th>Sat</th><th>Call</th><th>Grid</th><th>Mode</th><th></th></tr></table>
     </div>
+
+    <!-- Phase 5.5: Astronomy panel -->
+    <div class="panel">
+      <div class="eyebrow">Astronomy — Planets & Bright Stars</div>
+      <div style="display:flex;gap:8px;margin-bottom:8px">
+        <button class="btn" style="font-size:11px;padding:4px 10px;background:var(--chip)" onclick="loadAstronomyPlanets()">Planets</button>
+        <button class="btn" style="font-size:11px;padding:4px 10px;background:var(--chip)" onclick="loadAstronomyStars()">Stars</button>
+        <button class="btn" style="font-size:11px;padding:4px 10px;background:var(--chip)" onclick="loadAstronomyPolar()">Sky Map</button>
+        <span style="font-size:11px;color:var(--mut);margin-left:auto" id="sp-astro-mode"></span>
+      </div>
+      <div id="sp-astro-result" style="max-height:300px;overflow-y:auto">
+        <table id="sp-planet-table" style="display:none"><tr><th>Object</th><th>Az</th><th>El</th><th>Mag</th><th>Constellation</th></tr></table>
+        <table id="sp-star-table" style="display:none"><tr><th>Name</th><th>Bayer</th><th>Az</th><th>El</th><th>Mag</th><th>Const.</th></tr></table>
+        <div id="sp-astro-polar" style="display:none;text-align:center"></div>
+        <div id="sp-identify-result" style="font-size:12px;color:var(--green);display:none"></div>
+      </div>
+    </div>
   </div>
 </div>
 

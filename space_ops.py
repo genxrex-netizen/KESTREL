@@ -21,7 +21,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import requests
-from skyfield.api import load, wgs84
+from skyfield.api import load, wgs84, Star
 from skyfield import almanac
 
 from config import STATION_GRID, STATION_ELEV_M
@@ -632,6 +632,543 @@ def skyscan_status():
 def skyscan_target(pass_id):
     """Full target data for the steer-to-target guidance loop."""
     return get_pass_with_doppler(pass_id)
+
+
+# ---------------------------------------------------------------------------
+# 5.5  Astronomy Engine — planets, stars, constellations, reverse-ID
+# ---------------------------------------------------------------------------
+
+BRIGHT_STARS_PATH = SPACE_DATA_DIR / "bright_stars.csv"
+CONSTELLATION_ZIP_PATH = SPACE_DATA_DIR / "constellations.zip"
+
+_PLANET_KEY_MAP = {
+    "Sun": "sun",
+    "Moon": "moon",
+    "Mercury": "mercury",
+    "Venus": "venus",
+    "Mars": "mars",
+    "Jupiter": "jupiter barycenter",
+    "Saturn": "saturn barycenter",
+    "Uranus": "uranus barycenter",
+    "Neptune": "neptune barycenter",
+}
+
+_CONSTELLATION_NAME = {
+    "And": "Andromeda", "Ant": "Antlia", "Aps": "Apus", "Aqr": "Aquarius",
+    "Aql": "Aquila", "Ara": "Ara", "Ari": "Aries", "Aur": "Auriga",
+    "Boo": "Bootes", "Cae": "Caelum", "Cam": "Camelopardalis", "Cnc": "Cancer",
+    "CVn": "Canes Venatici", "CMa": "Canis Major", "CMi": "Canis Minor",
+    "Cap": "Capricornus", "Car": "Carina", "Cas": "Cassiopeia", "Cen": "Centaurus",
+    "Cep": "Cepheus", "Cet": "Cetus", "Cha": "Chamaeleon", "Cir": "Circinus",
+    "Col": "Columba", "Com": "Coma Berenices", "CrA": "Corona Australis",
+    "CrB": "Corona Borealis", "Crv": "Corvus", "Crt": "Crater", "Cru": "Crux",
+    "Cyg": "Cygnus", "Del": "Delphinus", "Dor": "Dorado", "Dra": "Draco",
+    "Equ": "Equuleus", "Eri": "Eridanus", "For": "Fornax", "Gem": "Gemini",
+    "Gru": "Grus", "Her": "Hercules", "Hor": "Horologium", "Hya": "Hydra",
+    "Hyi": "Hydrus", "Ind": "Indus", "Lac": "Lacerta", "Leo": "Leo",
+    "LMi": "Leo Minor", "Lep": "Lepus", "Lib": "Libra", "Lup": "Lupus",
+    "Lyn": "Lynx", "Lyr": "Lyra", "Men": "Mensa", "Mic": "Microscopium",
+    "Mon": "Monoceros", "Mus": "Musca", "Nor": "Norma", "Oct": "Octans",
+    "Oph": "Ophiuchus", "Ori": "Orion", "Pav": "Pavo", "Peg": "Pegasus",
+    "Per": "Perseus", "Phe": "Phoenix", "Pic": "Pictor", "Psc": "Pisces",
+    "PsA": "Piscis Austrinus", "Pup": "Puppis", "Pyx": "Pyxis", "Ret": "Reticulum",
+    "Sge": "Sagitta", "Sgr": "Sagittarius", "Sco": "Scorpius", "Scl": "Sculptor",
+    "Sct": "Scutum", "Ser": "Serpens", "Sex": "Sextans", "Tau": "Taurus",
+    "Tel": "Telescopium", "Tri": "Triangulum", "TrA": "Triangulum Australe",
+    "Tuc": "Tucana", "UMa": "Ursa Major", "UMi": "Ursa Minor", "Vel": "Vela",
+    "Vir": "Virgo", "Vol": "Volans", "Vul": "Vulpecula",
+}
+
+_constellation_boundaries_cache = None
+
+
+def _load_bright_stars():
+    stars = []
+    if not BRIGHT_STARS_PATH.exists():
+        return stars
+    import csv
+    with open(BRIGHT_STARS_PATH) as f:
+        for row in csv.DictReader(f):
+            stars.append({
+                "name": row["name"],
+                "bayer": row.get("bayer", ""),
+                "ra_hours": float(row["ra_hours"]),
+                "dec_deg": float(row["dec_deg"]),
+                "mag": float(row["mag"]),
+                "constellation": row["constellation"],
+            })
+    return stars
+
+
+def _download_constellations():
+    if CONSTELLATION_ZIP_PATH.exists():
+        return
+    url = "https://github.com/skyfielders/python-skyfield/raw/master/skyfield/data/constellations.zip"
+    r = requests.get(url, timeout=30)
+    r.raise_for_status()
+    CONSTELLATION_ZIP_PATH.write_bytes(r.content)
+
+
+def _load_constellation_boundaries():
+    global _constellation_boundaries_cache
+    if _constellation_boundaries_cache is not None:
+        return _constellation_boundaries_cache
+
+    try:
+        _download_constellations()
+    except Exception:
+        _constellation_boundaries_cache = {}
+        return {}
+
+    import zipfile
+    boundaries = {}
+    try:
+        with zipfile.ZipFile(CONSTELLATION_ZIP_PATH) as zf:
+            raw = zf.read("bound_20.dat").decode("ascii")
+        for line in raw.splitlines():
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split(";")
+            if len(parts) != 3:
+                continue
+            try:
+                ra = float(parts[0])
+                dec = float(parts[1])
+                abbr = parts[2].strip()
+                boundaries.setdefault(abbr, []).append((ra, dec))
+            except ValueError:
+                continue
+    except Exception:
+        pass
+    _constellation_boundaries_cache = boundaries
+    return boundaries
+
+
+def _point_in_polygon(ra, dec, vertices):
+    inside = False
+    n = len(vertices)
+    if n < 3:
+        return False
+    j = n - 1
+    for i in range(n):
+        if (vertices[i][1] > dec) != (vertices[j][1] > dec):
+            xj, yj = vertices[j]
+            xi, yi = vertices[i]
+            x_intersect = xj + (dec - yj) * (xi - xj) / max((yi - yj), 1e-9)
+            if ra < x_intersect:
+                inside = not inside
+        j = i
+    return inside
+
+
+def _constellation_at(ra_hours, dec_deg):
+    boundaries = _load_constellation_boundaries()
+    if not boundaries:
+        return None
+    bw_ra = ra_hours + 0.038
+    bw_dec = dec_deg + 0.25
+    if bw_ra >= 24.0:
+        bw_ra -= 24.0
+    for abbr, verts in boundaries.items():
+        w = abs(verts[-1][0] - verts[0][0])
+        adj_ra = bw_ra
+        if w > 12.0:
+            if adj_ra < 12.0:
+                adj_ra += 24.0
+        if _point_in_polygon(adj_ra, bw_dec, verts):
+            return abbr
+    return None
+
+
+def get_planet_positions():
+    eph = _ephemeris()
+    ts = _timescale()
+    topos = _observer()
+    t = ts.now()
+    results = []
+    for name, key in _PLANET_KEY_MAP.items():
+        try:
+            body = eph[key]
+            astrometric = (eph['earth'] + topos).at(t).observe(body).apparent()
+            ra, dec, _ = astrometric.radec()
+            alt, az, _ = astrometric.altaz()
+            el = float(alt.degrees)
+            mag = None
+            if key == "sun":
+                mag = -26.74
+            elif key == "moon":
+                mag = -12.74
+            results.append({
+                "name": name,
+                "ra_hours": round(float(ra.hours), 4),
+                "dec_deg": round(float(dec.degrees), 4),
+                "az": round(float(az.degrees), 1),
+                "el": round(el, 1),
+                "up": el > 0,
+                "mag": mag,
+                "constellation": _constellation_at(float(ra.hours), float(dec.degrees)),
+            })
+        except Exception:
+            continue
+    return results
+
+
+def list_bright_stars(above_horizon_only=True):
+    eph = _ephemeris()
+    ts = _timescale()
+    topos = _observer()
+    t = ts.now()
+    stars = _load_bright_stars()
+    results = []
+    for s in stars:
+        star_obj = Star(ra_hours=s["ra_hours"], dec_degrees=s["dec_deg"])
+        astrometric = (eph['earth'] + topos).at(t).observe(star_obj).apparent()
+        alt, az, _ = astrometric.altaz()
+        el = float(alt.degrees)
+        az_val = float(az.degrees)
+        if above_horizon_only and el <= 0:
+            continue
+        results.append({
+            "name": s["name"],
+            "bayer": s["bayer"],
+            "ra_hours": s["ra_hours"],
+            "dec_deg": s["dec_deg"],
+            "az": round(az_val, 1),
+            "el": round(el, 1),
+            "mag": s["mag"],
+            "constellation": s["constellation"],
+        })
+    results.sort(key=lambda x: x["mag"])
+    return results
+
+
+def identify_celestial(az, el):
+    eph = _ephemeris()
+    ts = _timescale()
+    topos = _observer()
+    t = ts.now()
+
+    planets = get_planet_positions()
+    for p in planets:
+        if not p["up"]:
+            continue
+        d_az = min(abs(p["az"] - az), 360 - abs(p["az"] - az))
+        d_el = abs(p["el"] - el)
+        if (d_az ** 2 + d_el ** 2) ** 0.5 < 5.0:
+            return {
+                "type": "planet",
+                "name": p["name"],
+                "az": p["az"],
+                "el": p["el"],
+                "mag": p["mag"],
+                "constellation": p.get("constellation"),
+                "error_deg": round((d_az ** 2 + d_el ** 2) ** 0.5, 1),
+            }
+
+    stars = list_bright_stars(above_horizon_only=True)
+    for s in stars:
+        d_az = min(abs(s["az"] - az), 360 - abs(s["az"] - az))
+        d_el = abs(s["el"] - el)
+        if (d_az ** 2 + d_el ** 2) ** 0.5 < 5.0:
+            return {
+                "type": "star",
+                "name": s["name"],
+                "bayer": s["bayer"],
+                "az": s["az"],
+                "el": s["el"],
+                "mag": s["mag"],
+                "constellation": s["constellation"],
+                "error_deg": round((d_az ** 2 + d_el ** 2) ** 0.5, 1),
+            }
+
+    for p in planets:
+        if not p["up"]:
+            continue
+        d_az = min(abs(p["az"] - az), 360 - abs(p["az"] - az))
+        d_el = abs(p["el"] - el)
+        if (d_az ** 2 + d_el ** 2) ** 0.5 < 15.0:
+            return {
+                "type": "planet",
+                "name": p["name"],
+                "az": p["az"],
+                "el": p["el"],
+                "mag": p["mag"],
+                "constellation": p.get("constellation"),
+                "error_deg": round((d_az ** 2 + d_el ** 2) ** 0.5, 1),
+            }
+
+    ra_rad = math.radians(az - 180 if az >= 180 else az + 180)
+    dec_rad = math.radians(90 - el)
+    sin_dec = math.sin(dec_rad)
+    cos_dec = math.cos(dec_rad)
+    lst_deg = (t.gmst + topos.longitude.degrees)
+    ha_deg = lst_deg - az
+    sin_ra = math.sin(math.radians(az))
+    ra_deg = lst_deg - az
+    if ra_deg < 0:
+        ra_deg += 360
+    ra_hours = ra_deg / 15.0
+    dec_deg = el - 90
+
+    alt = math.radians(el)
+    az_rad = math.radians(az)
+    lat_rad = math.radians(grid_to_latlon(STATION_GRID)[0])
+    sin_dec = math.sin(lat_rad) * math.sin(alt) + math.cos(lat_rad) * math.cos(alt) * math.cos(az_rad)
+    dec_rad = math.asin(max(-1, min(1, sin_dec)))
+    dec_deg = math.degrees(dec_rad)
+
+    cos_ha = (math.sin(alt) - math.sin(lat_rad) * sin_dec) / max((math.cos(lat_rad) * math.cos(dec_rad)), 1e-9)
+    cos_ha = max(-1, min(1, cos_ha))
+    ha_rad = math.acos(cos_ha)
+    ha_deg = math.degrees(ha_rad)
+    if math.sin(az_rad) > 0:
+        ha_deg = 360 - ha_deg
+    lst = (t.ut1.hour * 15 + t.ut1.minute * 0.25 + topos.longitude.degrees) % 360
+    ra_deg = (lst - ha_deg) % 360
+    ra_hours = ra_deg / 15.0
+
+    constellation = _constellation_at(ra_hours, dec_deg)
+    if constellation:
+        return {
+            "type": "constellation",
+            "name": _CONSTELLATION_NAME.get(constellation, constellation),
+            "abbreviation": constellation,
+            "ra_hours": round(ra_hours, 4),
+            "dec_deg": round(dec_deg, 4),
+            "error_deg": None,
+        }
+
+    return {
+        "type": "unknown",
+        "ra_hours": round(ra_hours, 4),
+        "dec_deg": round(dec_deg, 4),
+    }
+
+
+def celestial_targets():
+    results = []
+    planets = get_planet_positions()
+    for p in planets:
+        if p["up"] and p["name"] not in ("Sun",):
+            results.append({
+                "type": "planet",
+                "name": p["name"],
+                "az": p["az"],
+                "el": p["el"],
+                "mag": p["mag"],
+                "constellation": p.get("constellation"),
+            })
+    stars = list_bright_stars(above_horizon_only=True)
+    for s in stars[:40]:
+        results.append({
+            "type": "star",
+            "name": s["name"],
+            "bayer": s["bayer"],
+            "az": s["az"],
+            "el": s["el"],
+            "mag": s["mag"],
+        })
+    results.sort(key=lambda x: x["mag"] if x["mag"] is not None else 99)
+    return results
+
+
+def planet_passes(planet_name, days_ahead=7, min_el=0.0):
+    key = _PLANET_KEY_MAP.get(planet_name)
+    if not key:
+        return {"error": f"Unknown planet: {planet_name}"}
+
+    eph = _ephemeris()
+    ts = _timescale()
+    topos = _observer()
+    body = eph[key]
+    t0 = ts.now()
+    t1 = ts.tt_jd(t0.tt + days_ahead)
+    f = almanac.risings_and_settings(eph, body, topos, horizon_degrees=min_el)
+    times, events = almanac.find_discrete(t0, t1, f)
+    windows = []
+    start = t0.utc_iso() if f(t0) else None
+    for t, e in zip(times, events):
+        if e:
+            start = t.utc_iso()
+        elif start:
+            windows.append({"start": start, "end": t.utc_iso()})
+            start = None
+    if start:
+        windows.append({"start": start, "end": t1.utc_iso(), "ongoing": True})
+    return {
+        "planet": planet_name,
+        "windows": windows,
+        "now": get_planet_positions(),
+    }
+
+
+def astronomy_skyscan_status():
+    status = tle_status()
+    station = station_position()
+    targets = celestial_targets()
+    active_target = targets[0] if targets else None
+    return {
+        "mode": "celestial",
+        "station": station,
+        "tle_stale": status["stale"],
+        "tle_fetched_at": status["fetched_at"],
+        "active_target": active_target,
+        "celestial_targets": targets[:15],
+        "moon": moon_now(),
+    }
+
+
+def astronomy_polar_plot_svg(size=300):
+    planets = get_planet_positions()
+    stars = list_bright_stars(above_horizon_only=True)
+
+    cx = size / 2
+    lines = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {size} {size}" '
+        f'width="{size}" height="{size}">',
+        f'<rect width="{size}" height="{size}" fill="#0b0e14"/>',
+    ]
+
+    for el in [30, 60]:
+        r = (90 - el) / 90 * (size / 2 - 20)
+        lines.append(
+            f'<circle cx="{cx}" cy="{cx}" r="{r:.1f}" fill="none" '
+            f'stroke="#1a2030" stroke-width="0.5" stroke-dasharray="4,4"/>'
+        )
+
+    for az, label in [(0, "N"), (90, "E"), (180, "S"), (270, "W")]:
+        x, y = _azel_to_svg(az, 5, size)
+        lines.append(
+            f'<text x="{x:.0f}" y="{y:.0f}" fill="#4a5568" font-size="9" '
+            f'font-family="monospace" text-anchor="middle" dominant-baseline="middle">{label}</text>'
+        )
+
+    lines.append(f'<circle cx="{cx}" cy="{cx}" r="2" fill="#2d3748"/>')
+
+    for s in stars[:60]:
+        if s["el"] <= 0:
+            continue
+        x, y = _azel_to_svg(s["az"], s["el"], size)
+        r_dot = max(1.0, 3.0 - s["mag"] * 0.5)
+        opacity = max(0.15, min(1.0, 1.0 - s["mag"] / 6.0))
+        lines.append(
+            f'<circle cx="{x:.0f}" cy="{y:.0f}" r="{r_dot:.1f}" fill="#f0e7d2" '
+            f'opacity="{opacity:.2f}">'
+            f'<title>{s["name"]} ({s["bayer"]}) mag {s["mag"]}</title></circle>'
+        )
+
+    for p in planets:
+        if not p["up"]:
+            continue
+        x, y = _azel_to_svg(p["az"], p["el"], size)
+        color = "#f6e05e" if p["name"] in ("Sun", "Moon") else "#f6ad55"
+        r_planet = 4
+        lines.append(
+            f'<circle cx="{x:.0f}" cy="{y:.0f}" r="{r_planet}" fill="{color}" '
+            f'stroke="#2d3748" stroke-width="1">'
+            f'<title>{p["name"]} az={p["az"]} el={p["el"]}</title></circle>'
+        )
+        lines.append(
+            f'<text x="{x + 6:.0f}" y="{y - 3:.0f}" fill="#e2e8f0" font-size="8" '
+            f'font-family="monospace">{p["name"]}</text>'
+        )
+
+    label_planets = [p["name"] for p in planets if p["up"]]
+    star_count = len([s for s in stars if s["el"] > 0])
+    lines.append(
+        f'<text x="8" y="{size - 6:.0f}" fill="#718096" font-size="8" '
+        f'font-family="monospace">{star_count} stars • {" ".join(label_planets[:4])}</text>'
+    )
+
+    lines.append("</svg>")
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# 5.6  SDR / satdump capture scheduler
+# ---------------------------------------------------------------------------
+
+CRON_DIR = SCRIPT_DIR / "data" / "satdump_jobs"
+CRON_DIR.mkdir(parents=True, exist_ok=True)
+
+SATELLITE_SDR_CONFIG = {
+    "NOAA 18": {"freq": 137.9125e6, "mode": "APT", "sample_rate": 2.4e6},
+    "NOAA 19": {"freq": 137.1000e6, "mode": "APT", "sample_rate": 2.4e6},
+    "NOAA 15": {"freq": 137.6200e6, "mode": "APT", "sample_rate": 2.4e6},
+}
+
+SATDUMP_OUTPUT_DIR = Path("/var/www/gobox/public/gallery")
+
+
+def schedule_satdump(pass_id):
+    p = get_pass_with_doppler(pass_id)
+    if not p:
+        return {"error": "Pass not found"}
+    sat_name = p["satellite_name"]
+    cfg = SATELLITE_SDR_CONFIG.get(sat_name)
+    if not cfg:
+        return {"error": f"No SDR config for {sat_name}"}
+    job_path = CRON_DIR / f"pass_{pass_id}.json"
+    job = {
+        "pass_id": pass_id,
+        "satellite": sat_name,
+        "aos": p["aos"],
+        "los": p["los"],
+        "max_el": p["max_el"],
+        "freq_hz": cfg["freq"],
+        "mode": cfg["mode"],
+        "sample_rate": cfg["sample_rate"],
+        "output_dir": str(SATDUMP_OUTPUT_DIR),
+        "scheduled_at": _now(),
+        "completed": False,
+    }
+    job_path.write_text(json.dumps(job, indent=2))
+    return {"ok": True, "job": job}
+
+
+def list_scheduled_captures():
+    jobs = []
+    for path in sorted(CRON_DIR.glob("pass_*.json")):
+        try:
+            j = json.loads(path.read_text())
+            j["job_id"] = path.stem
+            jobs.append(j)
+        except Exception:
+            continue
+    jobs.sort(key=lambda x: x.get("aos", ""))
+    return jobs
+
+
+def cancel_capture(job_id):
+    path = CRON_DIR / f"{job_id}.json"
+    if path.exists():
+        path.unlink()
+        return True
+    return False
+
+
+def run_due_captures():
+    now_ts = _now()
+    captures = []
+    for path in sorted(CRON_DIR.glob("pass_*.json")):
+        try:
+            j = json.loads(path.read_text())
+        except Exception:
+            continue
+        if j.get("completed"):
+            continue
+        try:
+            aos_dt = datetime.fromisoformat(j["aos"])
+        except Exception:
+            continue
+        now_dt = datetime.fromisoformat(now_ts)
+        margin = timedelta(seconds=60)
+        if aos_dt - margin <= now_dt <= datetime.fromisoformat(j["los"]):
+            captures.append(j)
+            j["completed"] = True
+            path.write_text(json.dumps(j, indent=2))
+    return captures
 
 
 # ---------------------------------------------------------------------------
