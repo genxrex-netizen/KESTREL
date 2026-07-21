@@ -40,6 +40,8 @@
   <button onclick="tab('sms',this)">SMS</button>
   <button onclick="tab('status',this)">Status</button>
   <button onclick="tab('activity',this)">Activity</button>
+  <button onclick="tab('books',this)">Books</button>
+  <button onclick="tab('media',this)">Media</button>
   <div class="nav-note">TX CONTROLS: THIS TIER ONLY</div>
 </nav>
 <main class="main">
@@ -544,13 +546,38 @@
   </div>
 </div>
 
+<!-- Books tab — Calibre content server proxy -->
+<div id="tab-books" class="tab">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+    <span class="eyebrow" style="margin-bottom:0">Calibre Library</span>
+    <a id="books-ext-link" class="btn" style="text-decoration:none;display:inline-block;background:var(--chip);margin:0" href="#" target="_blank">Open in new tab &nearr;</a>
+  </div>
+  <iframe id="books-iframe" class="media-iframe" src="" title="Calibre Library"></iframe>
+</div>
+
+<!-- Media tab — Jellyfin server proxy -->
+<div id="tab-media" class="tab">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+    <span class="eyebrow" style="margin-bottom:0">Jellyfin Media Server</span>
+    <a id="media-ext-link" class="btn" style="text-decoration:none;display:inline-block;background:var(--chip);margin:0" href="#" target="_blank">Open in new tab &nearr;</a>
+  </div>
+  <iframe id="media-iframe" class="media-iframe" src="" title="Jellyfin Media Server"></iframe>
+</div>
+
 </main>
 </div>
 
 <script>
-document.getElementById('jellyfin-open-link').href = location.hostname.endsWith('ko4kks.radio')
-  ? 'https://media.ko4kks.radio/'
-  : 'http://' + location.hostname + ':8096/';
+(function(){
+  var isRadio = location.hostname.endsWith('ko4kks.radio');
+  var booksUrl = isRadio ? 'https://books.ko4kks.radio/' : 'http://' + location.hostname + ':8083/';
+  var mediaUrl = isRadio ? 'https://media.ko4kks.radio/web/index.html' : 'http://' + location.hostname + ':8096/web/index.html';
+  document.getElementById('books-iframe').src = booksUrl;
+  document.getElementById('media-iframe').src = mediaUrl;
+  document.getElementById('books-ext-link').href = booksUrl;
+  document.getElementById('media-ext-link').href = mediaUrl;
+  document.getElementById('jellyfin-open-link').href = mediaUrl;
+})();
 </script>
 <script src="/static/vendor/leaflet/leaflet.js"></script>
 <script src="/static/vendor/protomaps-leaflet/protomaps-leaflet.js"></script>

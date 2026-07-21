@@ -39,6 +39,14 @@ function tab(name, btn){
   if(name==='weather'){ loadWxForecast(); loadWxReadings(); loadWxNarrative(); loadWxProducts(); }
   if(name==='led'){ loadLedProviders(); loadLedSettings(); }
   if(name==='activity'){ loadMode(); loadFdSettings(); loadEmcommIncident(); loadSpaceSettings(); }
+  if(name==='books'){
+    var ifr = document.getElementById('books-iframe');
+    if(ifr && !ifr.src) ifr.src = (location.hostname.endsWith('ko4kks.radio') ? 'https://books.ko4kks.radio/' : 'http://' + location.hostname + ':8083/');
+  }
+  if(name==='media'){
+    var mifr = document.getElementById('media-iframe');
+    if(mifr && !mifr.src) mifr.src = (location.hostname.endsWith('ko4kks.radio') ? 'https://media.ko4kks.radio/web/index.html' : 'http://' + location.hostname + ':8096/web/index.html');
+  }
 }
 
 async function sendMesh(){

@@ -200,6 +200,8 @@ tr.dupe { opacity: 0.5; text-decoration: line-through; }
 
 .page-title { font-family: var(--disp); font-size: 20px; letter-spacing: 3px; color: var(--acc); font-weight: 700; text-transform: uppercase; margin-bottom: 4px; }
 
+.media-iframe { width: 100%; height: calc(100vh - 160px); border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+
 button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, a:focus-visible {
   outline: 2px solid var(--acc); outline-offset: 1px;
 }
