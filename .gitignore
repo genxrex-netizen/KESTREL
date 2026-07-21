@@ -12,3 +12,10 @@ data/gammu-smsdrc-staged
 data/gobox-sms-notify.sh
 data/gobox-sms-sent.sh
 data/nftables-wwan-staged.conf
+content_index.sqlite
+space_ops.db
+space_ops.db-shm
+space_ops.db-wal
+*.bak-*
+hailort.log
+ui-snapshot/
